@@ -1,0 +1,11 @@
+package com.adnan.personallifetracker.feature.habits.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "habit", indices = [Index("archivedAt")])
+data class HabitEntity(@PrimaryKey val id: String, val name: String, val notes: String?, val createdAt: Long, val updatedAt: Long, val archivedAt: Long?)
+
+@Entity(tableName = "habit_completion", primaryKeys = ["habitId", "date"], indices = [Index("habitId")])
+data class HabitCompletionEntity(val habitId: String, val date: String, val completedAt: Long)
