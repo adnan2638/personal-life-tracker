@@ -8,13 +8,17 @@ The product is not a generic scorekeeper: analytics must represent actual measur
 
 ## Current project status
 
-Phase 1B adds the Compose Task vertical slice over the Phase 1A Room/domain foundation: task list, add/edit, details, category selection/creation, lifecycle actions, navigation, and a compact Dashboard entry point. No scheduler, recurrence, notification, analytics, goal, reward, or penalty behavior is implemented.
+Phase 1A (Task foundation), Phase 1B (Task UI), and the Habit vertical slice are complete and verified. The application includes Room-backed tasks, task categories, habits, and habit completion histories, exposed via unidirectional Flows to ViewModels and Compose Material 3 screens. The Dashboard provides a compact overview of today's tasks and habits with direct navigation entry points.
 
 ## Current MVP phase
 
-**Phase 1B — Task UI**
+**Phase 1B & Habit Vertical Slice — Complete**
 
-Scope: Compose screens and ViewModel state for the existing Task foundation. The UI observes Room-backed repository Flows and delegates mutations to Phase 1A use cases.
+Scope:
+- Tasks: Room persistence, domain use cases, Task list, add/edit form, details, and lifecycle state management.
+- Habits: Room persistence (version 2 schema with `habit` and `habit_completion`), Flow-based history and streak observation via `HabitWithCompletions`, habit list with complete/undo actions, and add/edit/archive flow.
+- Navigation: Navigation Compose routes for Dashboard, Tasks, and Habits.
+- Dashboard: Daily task summary (completed, unresolved, overdue, high priority, next deadline) and habit progress summary (completed count, total active, best streak).
 
 ## Approved tech stack
 
@@ -23,7 +27,7 @@ Scope: Compose screens and ViewModel state for the existing Task foundation. The
 | Platform / language | Native Android / Kotlin |
 | UI | Jetpack Compose, Material 3 |
 | Architecture | Feature-oriented packages; MVVM/Clean Architecture principles |
-| Persistent data | Room (source of truth) |
+| Persistent data | Room (source of truth, version 2) |
 | Preferences | DataStore |
 | Dependency injection | Hilt |
 | Async / state | Coroutines + Flow |
@@ -45,7 +49,7 @@ UI state is immutable. UI does not directly access Room DAOs or Android system A
 
 ### Long-term package/module direction
 
-Potential future modules are `:app`, `:core:common`, `:core:database`, `:core:domain`, `:core:designsystem`, `:core:notifications`, `:core:scheduling`, and feature modules for dashboard, tasks, academic, ML, fitness, sleep, Islamic, wellbeing, focus, rewards, analytics, and settings. These are direction only, not a mandate to create all modules now.
+Potential future modules are `:app`, `:core:common`, `:core:database`, `:core:domain`, `:core:designsystem`, `:core:notifications`, `:core:scheduling`, and feature modules for dashboard, tasks, habits, academic, ML, fitness, sleep, Islamic, wellbeing, focus, rewards, analytics, and settings. These are direction only, not a mandate to create all modules now.
 
 ## Database architecture principles
 
@@ -53,8 +57,8 @@ Potential future modules are `:app`, `:core:common`, `:core:database`, `:core:do
 - Repositories mediate data access; DAOs remain in the data layer.
 - Database schema versions and migrations are explicit and tested as schema changes are introduced.
 - Historical records are append/preserve-oriented. Updating current goals or preferences must not rewrite previous records.
-- Current schema contains only `task` and `task_category`. Category references are enforced through a Room foreign key.
-- Task and category deletion is a soft archive operation. Archived records remain available for historical use.
+- Current schema is Version 2: contains `task`, `task_category`, `habit`, and `habit_completion`. Category references are enforced through a Room foreign key.
+- Task, category, and habit deletion is a soft archive operation. Archived records remain available for historical use.
 
 ### Task data model and rules
 
@@ -63,6 +67,22 @@ A task has a UUID-style ID, title, optional notes and category, date, optional s
 `completionTiming` is present only on `COMPLETED` tasks. Completing at or before a deadline is `ON_TIME`; completing after it is `LATE`. A task without a deadline never becomes missed automatically. The missed-task evaluator is intentionally deferred. `PARTIAL` is explicit and has no percentage/progress tracking.
 
 A category has a UUID-style ID, name, creation/update timestamps, and archive timestamp. Active names are unique case-insensitively at the database level; archiving clears the internal uniqueness key without deleting the record.
+
+### Habit data model and rules
+
+A habit has a UUID-style ID, name, optional notes, creation/update timestamps, and a soft-delete timestamp (`archivedAt`). A habit completion records `(habitId, date)` with completion timestamp. Streaks are calculated from consecutive completion dates relative to the active date. Archiving a habit soft-deletes it from the active list while preserving all historical completions.
+
+## Navigation and Routes
+
+The application uses Navigation Compose with the following destinations defined in `AppDestination`:
+- `dashboard`: Compact overview of today's tasks and habits with navigation buttons.
+- `tasks`: Task list with sorting and filtering.
+- `tasks/add`: Task creation form.
+- `tasks/{taskId}`: Task details and lifecycle transitions.
+- `tasks/{taskId}/edit`: Task edit form.
+- `habits`: Active habits list with complete/undo actions and streak tracking.
+- `habits/add`: Habit creation form.
+- `habits/{habitId}/edit`: Habit edit and archive form.
 
 ## Core business rules and architectural invariants
 
@@ -81,10 +101,11 @@ Notification channels, scheduling abstractions, WorkManager, and AlarmManager ar
 
 ## Roadmap
 
-1. Phase 0: Android foundation and Dashboard shell.
-2. Phase 1A: Task data/domain foundation.
-3. Phase 1B: Task UI (next planned checkpoint).
-4. Future approved feature areas: Academic, Machine Learning, Fitness, Sleep/Routine, Islamic/Salah, Digital Wellbeing, Focus Mode/Blocking, Rewards, Accountability/Penalties, Analytics, and Settings.
+1. Phase 0: Android foundation and Dashboard shell (Completed).
+2. Phase 1A: Task data/domain foundation (Completed).
+3. Phase 1B: Task UI (Completed).
+4. Habit vertical slice: Data, domain, UI, and dashboard integration (Completed).
+5. Future approved feature areas: Academic, Machine Learning, Fitness, Sleep/Routine, Islamic/Salah, Digital Wellbeing, Focus Mode/Blocking, Rewards, Accountability/Penalties, Analytics, and Settings.
 
 Feature order, schemas, and system permissions for subsequent phases require explicit instruction.
 
@@ -94,6 +115,7 @@ Feature order, schemas, and system permissions for subsequent phases require exp
 - Phase 0 Android/Compose foundation and Dashboard shell.
 - Phase 1A task/category Room schema, DAO, repository, domain use cases, validation, and unit-test source.
 - Phase 1B Tasks list, add/edit form, details screen, category selection/creation, task lifecycle actions, navigation routes, and Dashboard entry point.
+- Habit vertical slice: Room database version 2 (`habit` and `habit_completion`), migration 1->2, repository with reactive completion history mapping (`HabitWithCompletions`), streak calculation, domain use cases (`CreateHabit`, `UpdateHabit`, `ArchiveHabit`, `CompleteHabit`, `UndoHabitCompletion`, `ObserveActiveHabits`), `HabitViewModel`, `HabitsRoute`, `HabitFormRoute`, navigation routes (`habits`, `habits/add`, `habits/{habitId}/edit`), and compact Dashboard summary.
 
 ## Deferred features
 
@@ -101,15 +123,14 @@ Recurring tasks, missed-task scheduling, task notifications; exams, courses, syl
 
 ## Known limitations
 
-The Dashboard is an empty shell. Task/category storage and domain behavior have no UI yet. No missed-task evaluator, notifications, workers, alarms, runtime permissions, or other product features are implemented.
-
-## Current next feature
-
-Phase 1B — Task UI, when explicitly instructed.
+No missed-task evaluator, notifications, workers, alarms, runtime permissions, or external integrations are implemented. Core functionality remains strictly offline-first.
 
 ## Testing status
 
-Phase 1A adds meaningful unit-test source for task validation, priority defaulting, completion timing, partial status, category uniqueness, category references, and soft archive behavior. As of this working-tree review, verification is blocked before tests run by Gradle cache/workspace failures during KSP dependency transforms; no passing build or test result is claimed.
+Both Task and Habit domains have comprehensive unit tests:
+- `TaskUseCasesTest`: covers task validation, priority defaults, start/deadline validations, completion timing, partial status, category uniqueness, and archive preservation.
+- `HabitUseCasesTest`: covers habit creation, blank-name rejection, completions, undo completion, duplicate completion prevention, archive behavior, persisted completion history mapping, and streak calculations.
+- Verification passes with `testDebugUnitTest` and `assembleDebug`.
 
 ## Git workflow
 

@@ -2,46 +2,120 @@ package com.adnan.personallifetracker.feature.dashboard.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
+import com.adnan.personallifetracker.feature.habits.domain.Habit
+import com.adnan.personallifetracker.feature.habits.presentation.HabitViewModel
 import com.adnan.personallifetracker.feature.tasks.domain.model.Task
+import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
 import com.adnan.personallifetracker.feature.tasks.presentation.TasksViewModel
 import java.time.LocalDate
 
-@Composable fun DashboardRoute(onTasks: () -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsState()
-    DashboardScreen(onTasks, state.tasks, LocalDate.now().toString(), System.currentTimeMillis())
+@Composable
+fun DashboardRoute(
+    onTasks: () -> Unit,
+    onHabits: () -> Unit,
+    tasksViewModel: TasksViewModel = hiltViewModel(),
+    habitViewModel: HabitViewModel = hiltViewModel(),
+) {
+    val tasksState by tasksViewModel.state.collectAsState()
+    val habitsState by habitViewModel.state.collectAsState()
+
+    DashboardScreen(
+        onTasks = onTasks,
+        onHabits = onHabits,
+        tasks = tasksState.tasks,
+        habits = habitsState.habits,
+        today = LocalDate.now().toString(),
+        now = System.currentTimeMillis(),
+    )
 }
 
 @Composable
-private fun DashboardScreen(onTasks: () -> Unit, tasks: List<Task>, today: String, now: Long) {
+private fun DashboardScreen(
+    onTasks: () -> Unit,
+    onHabits: () -> Unit,
+    tasks: List<Task>,
+    habits: List<Habit>,
+    today: String,
+    now: Long,
+) {
     val todayTasks = tasks.filter { it.date == today }
     val completed = todayTasks.count { it.status == TaskStatus.COMPLETED }
     val unresolved = todayTasks.count { it.status != TaskStatus.COMPLETED }
-    val overdue = tasks.count { it.deadlineAt != null && it.deadlineAt < now && it.status != TaskStatus.COMPLETED && it.status != TaskStatus.MISSED }
+    val overdue = tasks.count {
+        it.deadlineAt != null && it.deadlineAt < now && it.status != TaskStatus.COMPLETED && it.status != TaskStatus.MISSED
+    }
     val highPriority = todayTasks.count { it.priority.name == "HIGH" && it.status != TaskStatus.COMPLETED }
-    val nextDeadline = tasks.filter { it.status != TaskStatus.COMPLETED && it.deadlineAt != null && it.deadlineAt >= now }.minByOrNull { it.deadlineAt!! }
-    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    val nextDeadline = tasks
+        .filter { it.status != TaskStatus.COMPLETED && it.deadlineAt != null && it.deadlineAt >= now }
+        .minByOrNull { it.deadlineAt!! }
+
+    val completedHabits = habits.count { it.completions.contains(today) }
+    val totalHabits = habits.size
+    val bestStreak = habits.maxOfOrNull { it.currentStreak } ?: 0
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
-        Text("Your day at a glance")
-        Spacer(Modifier.padding(8.dp))
+        Text("Your day at a glance", style = MaterialTheme.typography.bodyMedium)
+
+        Spacer(Modifier.height(16.dp))
+
         Text("Today's Tasks", style = MaterialTheme.typography.titleMedium)
         Text("$completed completed · $unresolved unresolved")
-        if (overdue > 0) Text("$overdue overdue", color = MaterialTheme.colorScheme.error)
-        if (highPriority > 0) Text("$highPriority high-priority task(s) remaining")
-        nextDeadline?.deadlineAt?.let { Text("Next deadline: ${java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm"))}") }
-        Button(onClick = onTasks) { Text("Open Tasks") }
+        if (overdue > 0) {
+            Text("$overdue overdue", color = MaterialTheme.colorScheme.error)
+        }
+        if (highPriority > 0) {
+            Text("$highPriority high-priority task(s) remaining")
+        }
+        nextDeadline?.deadlineAt?.let {
+            Text(
+                "Next deadline: ${
+                    java.time.Instant.ofEpochMilli(it)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm"))
+                }",
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(onClick = onTasks) {
+            Text("Open Tasks")
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text("Today's Habits", style = MaterialTheme.typography.titleMedium)
+        if (totalHabits == 0) {
+            Text("No active habits yet")
+        } else {
+            Text("$completedHabits of $totalHabits completed today")
+            if (bestStreak > 0) {
+                Text("Best streak: $bestStreak day(s)")
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(onClick = onHabits) {
+            Text("Open Habits")
+        }
     }
 }
+

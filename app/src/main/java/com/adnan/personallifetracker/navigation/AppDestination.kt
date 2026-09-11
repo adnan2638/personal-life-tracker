@@ -7,4 +7,7 @@ sealed interface AppDestination {
     data object AddTask : AppDestination { override val route = "tasks/add" }
     data object TaskDetails : AppDestination { override val route = "tasks/{taskId}" }
     data object EditTask : AppDestination { override val route = "tasks/{taskId}/edit" }
+    data object Habits : AppDestination { override val route = "habits" }
+    data object AddHabit : AppDestination { override val route = "habits/add" }
+    data object EditHabit : AppDestination { override val route = "habits/{habitId}/edit" }
 }
