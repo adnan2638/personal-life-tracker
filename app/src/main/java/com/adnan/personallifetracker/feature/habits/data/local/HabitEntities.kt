@@ -11,6 +11,10 @@ data class HabitEntity(
     @PrimaryKey val id: String,
     val name: String,
     val notes: String?,
+    val frequency: String,
+    val targetPerWeek: Int,
+    val expectedTime: String?,
+    val reminderEnabled: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
     val archivedAt: Long?

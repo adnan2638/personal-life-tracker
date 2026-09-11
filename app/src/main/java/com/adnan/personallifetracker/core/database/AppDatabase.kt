@@ -11,7 +11,7 @@ import com.adnan.personallifetracker.feature.habits.data.local.HabitEntity
 import com.adnan.personallifetracker.feature.habits.data.local.HabitCompletionEntity
 import com.adnan.personallifetracker.feature.habits.data.local.HabitDao
 
-@Database(entities = [TaskEntity::class, TaskCategoryEntity::class, HabitEntity::class, HabitCompletionEntity::class], version = 2, exportSchema = true)
+@Database(entities = [TaskEntity::class, TaskCategoryEntity::class, HabitEntity::class, HabitCompletionEntity::class], version = 3, exportSchema = false)
 @TypeConverters(DatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao

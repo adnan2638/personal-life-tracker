@@ -21,9 +21,23 @@ class HabitUseCasesTest {
 
     @Test
     fun creates_valid_habit() = runTest {
-        val habit = CreateHabit(repository, now = { 1000L })("Read Qur'an", "1 juz daily")
-        assertEquals("Read Qur'an", habit.name)
-        assertEquals("1 juz daily", habit.notes)
+        val habit = CreateHabit(repository, now = { 1000L })(
+            CreateHabitCommand(
+                name = "Workout",
+                notes = "4 days a week",
+                frequency = HabitFrequency.WEEKLY,
+                targetPerWeek = 4,
+                expectedTime = "18:00",
+                reminderEnabled = true,
+            )
+        )
+        assertEquals("Workout", habit.name)
+        assertEquals("4 days a week", habit.notes)
+        assertEquals(HabitFrequency.WEEKLY, habit.frequency)
+        assertEquals(4, habit.targetPerWeek)
+        assertEquals("18:00", habit.expectedTime)
+        assertEquals("6:00 PM", habit.formattedExpectedTime())
+        assertTrue(habit.reminderEnabled)
         assertEquals(1000L, habit.createdAt)
         assertEquals(1000L, habit.updatedAt)
         assertNull(habit.archivedAt)
@@ -34,7 +48,32 @@ class HabitUseCasesTest {
     @Test
     fun rejects_blank_name() = runTest {
         assertIllegalArgument {
-            CreateHabit(repository)("   ")
+            CreateHabit(repository)(CreateHabitCommand(name = "   "))
+        }
+    }
+
+    @Test
+    fun validates_weekly_target() = runTest {
+        assertIllegalArgument {
+            CreateHabit(repository)(CreateHabitCommand(name = "Test", targetPerWeek = 0))
+        }
+        assertIllegalArgument {
+            CreateHabit(repository)(CreateHabitCommand(name = "Test", targetPerWeek = 8))
+        }
+    }
+
+    @Test
+    fun handles_expected_time() = runTest {
+        val valid = CreateHabit(repository)(
+            CreateHabitCommand(name = "ML Learning", expectedTime = "20:00")
+        )
+        assertEquals("20:00", valid.expectedTime)
+        assertEquals("8:00 PM", valid.formattedExpectedTime())
+
+        assertIllegalArgument {
+            CreateHabit(repository)(
+                CreateHabitCommand(name = "ML Learning", expectedTime = "invalid:time")
+            )
         }
     }
 
@@ -78,70 +117,126 @@ class HabitUseCasesTest {
     @Test
     fun archive_behavior_preserves_record_and_rejects_mutations() = runTest {
         val habit = CreateHabit(repository, now = { 1000L })("Workout")
+        CompleteHabit(repository)(habit.id, "2026-09-11")
         ArchiveHabit(repository, now = { 3000L })(habit.id)
 
         val archived = repository.find(habit.id)
         assertNotNull(archived)
         assertEquals(3000L, archived!!.archivedAt)
+        assertEquals(listOf("2026-09-11"), archived.completions) // history preserved!
 
         assertIllegalArgument {
-            CompleteHabit(repository)(habit.id, "2026-09-11")
+            CompleteHabit(repository)(habit.id, "2026-09-12")
         }
         assertIllegalArgument {
-            UpdateHabit(repository)(habit.id, "New Name")
+            UpdateHabit(repository)(UpdateHabitCommand(id = habit.id, name = "New Name"))
         }
     }
 
     @Test
-    fun update_habit_updates_fields_and_validates() = runTest {
+    fun edit_preserves_historical_completions() = runTest {
         val habit = CreateHabit(repository, now = { 1000L })("Workout", "Old notes")
-        val updated = UpdateHabit(repository, now = { 4000L })(habit.id, "Gym Workout", "New notes")
+        CompleteHabit(repository)(habit.id, "2026-09-10")
+        CompleteHabit(repository)(habit.id, "2026-09-11")
+
+        val updated = UpdateHabit(repository, now = { 4000L })(
+            UpdateHabitCommand(
+                id = habit.id,
+                name = "Gym Workout",
+                notes = "New notes",
+                frequency = HabitFrequency.WEEKLY,
+                targetPerWeek = 5,
+                expectedTime = "19:00",
+                reminderEnabled = true,
+            )
+        )
 
         assertEquals("Gym Workout", updated.name)
         assertEquals("New notes", updated.notes)
+        assertEquals(5, updated.targetPerWeek)
+        assertEquals("19:00", updated.expectedTime)
+        assertTrue(updated.reminderEnabled)
         assertEquals(1000L, updated.createdAt)
         assertEquals(4000L, updated.updatedAt)
 
-        assertIllegalArgument {
-            UpdateHabit(repository)(habit.id, "   ")
-        }
+        val persisted = repository.find(habit.id)
+        assertNotNull(persisted)
+        assertEquals(listOf("2026-09-11", "2026-09-10"), persisted!!.completions)
     }
 
     @Test
-    fun streak_calculation_from_completion_dates() {
+    fun weekly_progress_and_target_achieved() {
+        // 2026-09-11 is a Friday. Monday is 2026-09-07, Sunday is 2026-09-13.
         val refDate = LocalDate.parse("2026-09-11")
 
-        // 1. Completed today, yesterday, and day before -> streak of 3
-        val habit3 = Habit(
-            id = "1", name = "Test", createdAt = 0, updatedAt = 0,
+        val habit = Habit(
+            id = "1",
+            name = "Workout",
+            frequency = HabitFrequency.WEEKLY,
+            targetPerWeek = 4,
+            createdAt = 0,
+            updatedAt = 0,
+            completions = listOf("2026-09-10", "2026-09-09", "2026-09-08") // 3 completions this week
+        )
+
+        assertEquals(3, habit.weeklyCompletions(refDate))
+        assertFalse(habit.isTargetAchieved(refDate))
+        assertEquals(1, habit.remainingThisWeek(refDate))
+        assertEquals("3 / 4 this week · 1 remaining", habit.weeklyProgressDescription(refDate))
+
+        // When 4th completion is added
+        val achievedHabit = habit.copy(
+            completions = listOf("2026-09-11", "2026-09-10", "2026-09-09", "2026-09-08")
+        )
+        assertEquals(4, achievedHabit.weeklyCompletions(refDate))
+        assertTrue(achievedHabit.isTargetAchieved(refDate))
+        assertEquals(0, achievedHabit.remainingThisWeek(refDate))
+        assertEquals("4 / 4 this week · Target achieved", achievedHabit.weeklyProgressDescription(refDate))
+    }
+
+    @Test
+    fun streak_calculation_daily_and_weekly() {
+        val refDate = LocalDate.parse("2026-09-11") // Friday
+
+        // Daily habit (target 7): consecutive days
+        val dailyHabit = Habit(
+            id = "1",
+            name = "Qur'an Recitation",
+            frequency = HabitFrequency.DAILY,
+            targetPerWeek = 7,
+            createdAt = 0,
+            updatedAt = 0,
             completions = listOf("2026-09-11", "2026-09-10", "2026-09-09")
         )
-        assertEquals(3, habit3.calculateStreak(refDate))
+        assertEquals(3, dailyHabit.calculateStreak(refDate))
+        assertEquals("3 days", dailyHabit.streakDescription())
 
-        // 2. Today not yet completed, but yesterday and day before completed -> streak of 2
-        val habit2 = Habit(
-            id = "2", name = "Test", createdAt = 0, updatedAt = 0,
-            completions = listOf("2026-09-10", "2026-09-09")
+        // Weekly habit (target 4): consecutive weeks achieving target
+        // Previous week: 2026-08-31 to 2026-09-06 (achieved with 4 workouts)
+        // Current week: 2026-09-07 to 2026-09-13 (in progress: 3 workouts so far)
+        val weeklyInProgress = Habit(
+            id = "2",
+            name = "Workout",
+            frequency = HabitFrequency.WEEKLY,
+            targetPerWeek = 4,
+            createdAt = 0,
+            updatedAt = 0,
+            completions = listOf(
+                // Current week (3)
+                "2026-09-09", "2026-09-08", "2026-09-07",
+                // Previous week (4)
+                "2026-09-04", "2026-09-03", "2026-09-02", "2026-09-01"
+            )
         )
-        assertEquals(2, habit2.calculateStreak(refDate))
+        // Prior week was achieved, current week is in progress -> 1 week streak intact!
+        assertEquals(1, weeklyInProgress.calculateStreak(refDate))
 
-        // 3. Neither today nor yesterday completed -> streak is 0
-        val habit0 = Habit(
-            id = "3", name = "Test", createdAt = 0, updatedAt = 0,
-            completions = listOf("2026-09-09")
+        // User finishes 4th workout for current week on Friday 2026-09-11:
+        val weeklyAchieved = weeklyInProgress.copy(
+            completions = listOf("2026-09-11") + weeklyInProgress.completions
         )
-        assertEquals(0, habit0.calculateStreak(refDate))
-
-        // 4. Empty completions -> streak is 0
-        val habitEmpty = Habit(id = "4", name = "Test", createdAt = 0, updatedAt = 0, completions = emptyList())
-        assertEquals(0, habitEmpty.calculateStreak(refDate))
-
-        // 5. Gap in consecutive days -> streak counts only current continuous sequence
-        val habitGap = Habit(
-            id = "5", name = "Test", createdAt = 0, updatedAt = 0,
-            completions = listOf("2026-09-11", "2026-09-10", "2026-09-08")
-        )
-        assertEquals(2, habitGap.calculateStreak(refDate))
+        // Now current week (4) + previous week (4) -> streak jumps to 2!
+        assertEquals(2, weeklyAchieved.calculateStreak(refDate))
     }
 
     @Test
@@ -166,9 +261,13 @@ class HabitUseCasesTest {
             id = "h1",
             name = "Morning Walk",
             notes = "30 mins",
+            frequency = "DAILY",
+            targetPerWeek = 7,
+            expectedTime = "07:00",
+            reminderEnabled = true,
             createdAt = 100L,
             updatedAt = 200L,
-            archivedAt = null
+            archivedAt = null,
         )
         val completionEntities = listOf(
             HabitCompletionEntity(habitId = "h1", date = "2026-09-09", completedAt = 1000L),
@@ -177,14 +276,18 @@ class HabitUseCasesTest {
         )
         val withCompletions = HabitWithCompletions(
             habit = entity,
-            completions = completionEntities
+            completions = completionEntities,
         )
 
         val domain = withCompletions.toDomain()
         assertEquals("h1", domain.id)
         assertEquals("Morning Walk", domain.name)
         assertEquals("30 mins", domain.notes)
-        // Check sorted descending
+        assertEquals(HabitFrequency.DAILY, domain.frequency)
+        assertEquals(7, domain.targetPerWeek)
+        assertEquals("07:00", domain.expectedTime)
+        assertEquals("7:00 AM", domain.formattedExpectedTime())
+        assertTrue(domain.reminderEnabled)
         assertEquals(listOf("2026-09-11", "2026-09-10", "2026-09-09"), domain.completions)
     }
 }

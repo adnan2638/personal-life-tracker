@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.adnan.personallifetracker.feature.habits.domain.ArchiveHabit
 import com.adnan.personallifetracker.feature.habits.domain.CompleteHabit
 import com.adnan.personallifetracker.feature.habits.domain.CreateHabit
+import com.adnan.personallifetracker.feature.habits.domain.CreateHabitCommand
 import com.adnan.personallifetracker.feature.habits.domain.Habit
 import com.adnan.personallifetracker.feature.habits.domain.HabitRepository
 import com.adnan.personallifetracker.feature.habits.domain.ObserveActiveHabits
 import com.adnan.personallifetracker.feature.habits.domain.UndoHabitCompletion
 import com.adnan.personallifetracker.feature.habits.domain.UpdateHabit
+import com.adnan.personallifetracker.feature.habits.domain.UpdateHabitCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,10 +50,10 @@ class HabitViewModel @Inject constructor(
         initialValue = HabitUiState(),
     )
 
-    fun create(name: String, notes: String?, onDone: (() -> Unit)? = null) {
+    fun create(command: CreateHabitCommand, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
             runCatching {
-                createHabit(name, notes)
+                createHabit(command)
             }.onSuccess {
                 _error.value = null
                 onDone?.invoke()
@@ -61,10 +63,30 @@ class HabitViewModel @Inject constructor(
         }
     }
 
-    fun update(id: String, name: String, notes: String?, onDone: (() -> Unit)? = null) {
+    fun create(
+        name: String,
+        notes: String?,
+        frequency: com.adnan.personallifetracker.feature.habits.domain.HabitFrequency = com.adnan.personallifetracker.feature.habits.domain.HabitFrequency.WEEKLY,
+        targetPerWeek: Int = 7,
+        expectedTime: String? = null,
+        reminderEnabled: Boolean = false,
+        onDone: (() -> Unit)? = null,
+    ) = create(
+        CreateHabitCommand(
+            name = name,
+            notes = notes,
+            frequency = frequency,
+            targetPerWeek = targetPerWeek,
+            expectedTime = expectedTime,
+            reminderEnabled = reminderEnabled,
+        ),
+        onDone
+    )
+
+    fun update(command: UpdateHabitCommand, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
             runCatching {
-                updateHabit(id, name, notes)
+                updateHabit(command)
             }.onSuccess {
                 _error.value = null
                 onDone?.invoke()
@@ -73,6 +95,28 @@ class HabitViewModel @Inject constructor(
             }
         }
     }
+
+    fun update(
+        id: String,
+        name: String,
+        notes: String?,
+        frequency: com.adnan.personallifetracker.feature.habits.domain.HabitFrequency = com.adnan.personallifetracker.feature.habits.domain.HabitFrequency.WEEKLY,
+        targetPerWeek: Int = 7,
+        expectedTime: String? = null,
+        reminderEnabled: Boolean = false,
+        onDone: (() -> Unit)? = null,
+    ) = update(
+        UpdateHabitCommand(
+            id = id,
+            name = name,
+            notes = notes,
+            frequency = frequency,
+            targetPerWeek = targetPerWeek,
+            expectedTime = expectedTime,
+            reminderEnabled = reminderEnabled,
+        ),
+        onDone
+    )
 
     fun complete(id: String) = action { completeHabit(id) }
 

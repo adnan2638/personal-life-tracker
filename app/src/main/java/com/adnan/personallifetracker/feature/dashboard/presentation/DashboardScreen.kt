@@ -2,8 +2,10 @@ package com.adnan.personallifetracker.feature.dashboard.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -103,16 +105,41 @@ private fun DashboardScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        Text("Today's Habits", style = MaterialTheme.typography.titleMedium)
+        Text("Habits", style = MaterialTheme.typography.titleMedium)
         if (totalHabits == 0) {
             Text("No active habits yet")
         } else {
-            Text("$completedHabits of $totalHabits completed today")
-            if (bestStreak > 0) {
-                Text("Best streak: $bestStreak day(s)")
+            Text("$completedHabits / $totalHabits completed today", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            val todayDate = runCatching { LocalDate.parse(today) }.getOrDefault(LocalDate.now())
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                habits.take(4).forEach { habit ->
+                    val doneToday = habit.completions.contains(today)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = habit.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${habit.weeklyCompletions(todayDate)} / ${habit.targetPerWeek} this week" + if (doneToday) " ✓" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (doneToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Button(onClick = onHabits) {
             Text("Open Habits")
         }

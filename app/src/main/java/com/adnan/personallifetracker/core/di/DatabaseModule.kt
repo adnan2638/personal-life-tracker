@@ -22,7 +22,13 @@ object DatabaseModule {
         db.execSQL("CREATE TABLE IF NOT EXISTS habit_completion (habitId TEXT NOT NULL, date TEXT NOT NULL, completedAt INTEGER NOT NULL, PRIMARY KEY(habitId, date))")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_habit_completion_habitId ON habit_completion(habitId)")
     } }
-    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2).build()
+    private val migration2To3 = object : Migration(2, 3) { override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE habit ADD COLUMN frequency TEXT NOT NULL DEFAULT 'WEEKLY'")
+        db.execSQL("ALTER TABLE habit ADD COLUMN targetPerWeek INTEGER NOT NULL DEFAULT 7")
+        db.execSQL("ALTER TABLE habit ADD COLUMN expectedTime TEXT")
+        db.execSQL("ALTER TABLE habit ADD COLUMN reminderEnabled INTEGER NOT NULL DEFAULT 0")
+    } }
+    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2, migration2To3).build()
     @Provides fun provideTaskDao(database: AppDatabase): TaskDao = database.taskDao()
     @Provides fun provideTaskCategoryDao(database: AppDatabase): TaskCategoryDao = database.taskCategoryDao()
     @Provides fun provideHabitDao(database: AppDatabase): com.adnan.personallifetracker.feature.habits.data.local.HabitDao = database.habitDao()

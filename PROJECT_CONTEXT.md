@@ -57,7 +57,7 @@ Potential future modules are `:app`, `:core:common`, `:core:database`, `:core:do
 - Repositories mediate data access; DAOs remain in the data layer.
 - Database schema versions and migrations are explicit and tested as schema changes are introduced.
 - Historical records are append/preserve-oriented. Updating current goals or preferences must not rewrite previous records.
-- Current schema is Version 2: contains `task`, `task_category`, `habit`, and `habit_completion`. Category references are enforced through a Room foreign key.
+- Current schema is Version 3: contains `task`, `task_category`, `habit`, and `habit_completion`. Category references are enforced through a Room foreign key. Migrations 1->2 and 2->3 are explicit and tested.
 - Task, category, and habit deletion is a soft archive operation. Archived records remain available for historical use.
 
 ### Task data model and rules
@@ -70,7 +70,19 @@ A category has a UUID-style ID, name, creation/update timestamps, and archive ti
 
 ### Habit data model and rules
 
-A habit has a UUID-style ID, name, optional notes, creation/update timestamps, and a soft-delete timestamp (`archivedAt`). A habit completion records `(habitId, date)` with completion timestamp. Streaks are calculated from consecutive completion dates relative to the active date. Archiving a habit soft-deletes it from the active list while preserving all historical completions.
+A habit is a fixed-routine execution tracker with:
+- `id`: UUID-style ID.
+- `name`: non-blank habit title.
+- `notes`: optional notes.
+- `frequency`: `DAILY` or `WEEKLY`.
+- `targetPerWeek`: integer between 1 and 7 (e.g. 4 for Workout, 7 for ML Learning or Qur'an Recitation).
+- `expectedTime`: optional 24-hour local time representation (`HH:mm`, e.g. "18:00") rendered in 12-hour format for user-facing UI ("6:00 PM").
+- `reminderEnabled`: reminder/check-in toggle, ready for future scheduling.
+- `createdAt`, `updatedAt`, `archivedAt`: timestamps for creation, modification, and soft-delete archiving.
+- `completions`: persisted completion dates (`YYYY-MM-DD`).
+- Weekly progress calculates completions within the ISO week (Monday–Sunday) and compares against `targetPerWeek` without failing non-completion rest days.
+- Streaks calculate consecutive days (daily habits) or consecutive target-achieved weeks (weekly habits).
+- Archiving or editing a habit soft-updates records and preserves all historical completion dates.
 
 ## Navigation and Routes
 
@@ -80,8 +92,9 @@ The application uses Navigation Compose with the following destinations defined 
 - `tasks/add`: Task creation form.
 - `tasks/{taskId}`: Task details and lifecycle transitions.
 - `tasks/{taskId}/edit`: Task edit form.
-- `habits`: Active habits list with complete/undo actions and streak tracking.
+- `habits`: Active habits list prioritizing today's execution with complete/undo actions and streak tracking.
 - `habits/add`: Habit creation form.
+- `habits/{habitId}`: Habit details and historical completion log.
 - `habits/{habitId}/edit`: Habit edit and archive form.
 
 ## Core business rules and architectural invariants

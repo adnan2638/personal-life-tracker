@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
+import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskDetailsRoute
@@ -53,6 +54,15 @@ fun PersonalLifeTrackerNavHost() {
         composable(AppDestination.Habits.route) {
             HabitsRoute(
                 onAdd = { navController.navigate(AppDestination.AddHabit.route) },
+                onHabit = { navController.navigate("habits/$it") },
+                onEdit = { navController.navigate("habits/$it/edit") },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(AppDestination.HabitDetails.route) { entry ->
+            val id = requireNotNull(entry.arguments?.getString("habitId"))
+            HabitDetailsRoute(
+                habitId = id,
                 onEdit = { navController.navigate("habits/$it/edit") },
                 onBack = { navController.popBackStack() },
             )
