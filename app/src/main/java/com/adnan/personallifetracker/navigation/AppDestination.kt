@@ -2,9 +2,30 @@ package com.adnan.personallifetracker.navigation
 
 sealed interface AppDestination {
     val route: String
+
+    // Five-tab shell destinations
+    data object Today : AppDestination { override val route = "today" }
+    data object Plan : AppDestination {
+        override val route = "plan?date={date}"
+        fun route(date: String? = null): String = if (date != null) "plan?date=$date" else "plan"
+    }
+    data object Track : AppDestination { override val route = "track" }
+    data object Goals : AppDestination { override val route = "goals" }
+    data object Insights : AppDestination { override val route = "insights" }
+
+    // Legacy & detail/form destinations
     data object Dashboard : AppDestination { override val route = "dashboard" }
     data object Tasks : AppDestination { override val route = "tasks" }
-    data object AddTask : AppDestination { override val route = "tasks/add" }
+    data object AddTask : AppDestination {
+        override val route = "tasks/add?date={date}&start={start}"
+        fun route(date: String? = null, startTime: String? = null): String {
+            val params = buildList {
+                if (!date.isNullOrBlank()) add("date=$date")
+                if (!startTime.isNullOrBlank()) add("start=$startTime")
+            }
+            return if (params.isEmpty()) "tasks/add" else "tasks/add?${params.joinToString("&")}"
+        }
+    }
     data object TaskDetails : AppDestination { override val route = "tasks/{taskId}" }
     data object EditTask : AppDestination { override val route = "tasks/{taskId}/edit" }
     data object Habits : AppDestination { override val route = "habits" }

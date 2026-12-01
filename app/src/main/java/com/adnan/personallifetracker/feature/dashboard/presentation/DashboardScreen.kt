@@ -27,6 +27,7 @@ import java.time.LocalDate
 
 @Composable
 fun DashboardRoute(
+    onToday: () -> Unit,
     onTasks: () -> Unit,
     onHabits: () -> Unit,
     tasksViewModel: TasksViewModel = hiltViewModel(),
@@ -36,6 +37,7 @@ fun DashboardRoute(
     val habitsState by habitViewModel.state.collectAsState()
 
     DashboardScreen(
+        onToday = onToday,
         onTasks = onTasks,
         onHabits = onHabits,
         tasks = tasksState.tasks,
@@ -47,6 +49,7 @@ fun DashboardRoute(
 
 @Composable
 private fun DashboardScreen(
+    onToday: () -> Unit,
     onTasks: () -> Unit,
     onHabits: () -> Unit,
     tasks: List<Task>,
@@ -78,6 +81,14 @@ private fun DashboardScreen(
     ) {
         Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
         Text("Your day at a glance", style = MaterialTheme.typography.bodyMedium)
+
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onToday,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Open Today")
+        }
 
         Spacer(Modifier.height(16.dp))
 

@@ -88,6 +88,7 @@ A habit is a fixed-routine execution tracker with:
 
 The application uses Navigation Compose with the following destinations defined in `AppDestination`:
 - `dashboard`: Compact overview of today's tasks and habits with navigation buttons.
+- `today`: Unified daily execution view with today's tasks (start/complete) and active habits (complete/undo).
 - `tasks`: Task list with sorting and filtering.
 - `tasks/add`: Task creation form.
 - `tasks/{taskId}`: Task details and lifecycle transitions.
@@ -129,6 +130,7 @@ Feature order, schemas, and system permissions for subsequent phases require exp
 - Phase 1A task/category Room schema, DAO, repository, domain use cases, validation, and unit-test source.
 - Phase 1B Tasks list, add/edit form, details screen, category selection/creation, task lifecycle actions, navigation routes, and Dashboard entry point.
 - Habit vertical slice: Room database version 2 (`habit` and `habit_completion`), migration 1->2, repository with reactive completion history mapping (`HabitWithCompletions`), streak calculation, domain use cases (`CreateHabit`, `UpdateHabit`, `ArchiveHabit`, `CompleteHabit`, `UndoHabitCompletion`, `ObserveActiveHabits`), `HabitViewModel`, `HabitsRoute`, `HabitFormRoute`, navigation routes (`habits`, `habits/add`, `habits/{habitId}/edit`), and compact Dashboard summary.
+- Today vertical slice: Unified daily execution experience with `TodayRoute`, `TodayScreen`, `TodayViewModel`, `ObserveTodayTasksUseCase`, `TodayItem` union model, today's task execution actions (start/complete), active habit execution actions (complete/undo), empty and loading states, navigation route `today`, and Dashboard entry point.
 
 ## Deferred features
 
@@ -140,9 +142,10 @@ No missed-task evaluator, notifications, workers, alarms, runtime permissions, o
 
 ## Testing status
 
-Both Task and Habit domains have comprehensive unit tests:
+Task, Habit, and Today domains have comprehensive unit tests:
 - `TaskUseCasesTest`: covers task validation, priority defaults, start/deadline validations, completion timing, partial status, category uniqueness, and archive preservation.
 - `HabitUseCasesTest`: covers habit creation, blank-name rejection, completions, undo completion, duplicate completion prevention, archive behavior, persisted completion history mapping, and streak calculations.
+- `TodayUseCasesTest`: covers today's task date filtering, empty state, active habit inclusion, task completion state reflection, and habit complete/undo state reflection.
 - Verification passes with `testDebugUnitTest` and `assembleDebug`.
 
 ## Git workflow

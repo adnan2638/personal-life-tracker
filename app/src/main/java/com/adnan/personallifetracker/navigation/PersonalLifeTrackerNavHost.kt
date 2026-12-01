@@ -1,87 +1,232 @@
 package com.adnan.personallifetracker.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
+import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskDetailsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskFormRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TasksRoute
+import com.adnan.personallifetracker.feature.today.presentation.TodayRoute
+
+private enum class TopLevelTab(
+    val destination: AppDestination,
+    val label: String,
+    val icon: ImageVector,
+) {
+    TODAY(AppDestination.Today, "Today", Icons.Default.Home),
+    PLAN(AppDestination.Plan, "Plan", Icons.Default.DateRange),
+    TRACK(AppDestination.Track, "Track", Icons.Default.CheckCircle),
+    GOALS(AppDestination.Goals, "Goals", Icons.Default.Star),
+    INSIGHTS(AppDestination.Insights, "Insights", Icons.Default.Info),
+}
+
+private val topLevelRoutes = TopLevelTab.entries.map { it.destination.route }.toSet()
 
 @Composable
 fun PersonalLifeTrackerNavHost() {
     val navController = rememberNavController()
-    NavHost(navController, startDestination = AppDestination.Dashboard.route) {
-        composable(AppDestination.Dashboard.route) {
-            DashboardRoute(
-                onTasks = { navController.navigate(AppDestination.Tasks.route) },
-                onHabits = { navController.navigate(AppDestination.Habits.route) },
-            )
-        }
-        composable(AppDestination.Tasks.route) {
-            TasksRoute(
-                onAdd = { navController.navigate(AppDestination.AddTask.route) },
-                onTask = { navController.navigate("tasks/$it") },
-            )
-        }
-        composable(AppDestination.AddTask.route) {
-            TaskFormRoute(
-                taskId = null,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.TaskDetails.route) { entry ->
-            val id = requireNotNull(entry.arguments?.getString("taskId"))
-            TaskDetailsRoute(
-                id = id,
-                onEdit = { navController.navigate("tasks/$it/edit") },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.EditTask.route) { entry ->
-            val id = requireNotNull(entry.arguments?.getString("taskId"))
-            TaskFormRoute(
-                taskId = id,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.Habits.route) {
-            HabitsRoute(
-                onAdd = { navController.navigate(AppDestination.AddHabit.route) },
-                onHabit = { navController.navigate("habits/$it") },
-                onEdit = { navController.navigate("habits/$it/edit") },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.HabitDetails.route) { entry ->
-            val id = requireNotNull(entry.arguments?.getString("habitId"))
-            HabitDetailsRoute(
-                habitId = id,
-                onEdit = { navController.navigate("habits/$it/edit") },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.AddHabit.route) {
-            HabitFormRoute(
-                habitId = null,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(AppDestination.EditHabit.route) { entry ->
-            val id = requireNotNull(entry.arguments?.getString("habitId"))
-            HabitFormRoute(
-                habitId = id,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() },
-            )
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val showBottomBar = currentDestination?.route in topLevelRoutes
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    TopLevelTab.entries.forEach { tab ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == tab.destination.route
+                        } == true
+
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                val targetRoute = if (tab == TopLevelTab.PLAN) {
+                                    AppDestination.Plan.route()
+                                } else {
+                                    tab.destination.route
+                                }
+                                navController.navigate(targetRoute) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = AppDestination.Today.route,
+            modifier = Modifier.padding(innerPadding),
+        ) {
+            // ── Five-tab shell destinations ──────────────────────────────────
+            composable(AppDestination.Today.route) {
+                TodayRoute(
+                    onTask = { navController.navigate("tasks/$it") },
+                    onHabit = { navController.navigate("habits/$it") },
+                    onSeeAll = { selectedDate ->
+                        navController.navigate(AppDestination.Plan.route(selectedDate)) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                route = AppDestination.Plan.route,
+                arguments = listOf(
+                    navArgument("date") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val selectedDate = entry.arguments?.getString("date")
+                PlanRoute(
+                    selectedDateArg = selectedDate,
+                    onAddTask = { date, startTime ->
+                        navController.navigate(AppDestination.AddTask.route(date, startTime))
+                    },
+                    onTaskClick = { navController.navigate("tasks/$it") },
+                )
+            }
+            composable(AppDestination.Track.route) {
+                TrackRoute(
+                    onOpenHabits = { navController.navigate(AppDestination.Habits.route) },
+                )
+            }
+            composable(AppDestination.Goals.route) {
+                GoalsRoute()
+            }
+            composable(AppDestination.Insights.route) {
+                InsightsRoute()
+            }
+
+            // ── Legacy & deep detail/form destinations ───────────────────────
+            composable(AppDestination.Dashboard.route) {
+                DashboardRoute(
+                    onToday = { navController.navigate(AppDestination.Today.route) },
+                    onTasks = { navController.navigate(AppDestination.Tasks.route) },
+                    onHabits = { navController.navigate(AppDestination.Habits.route) },
+                )
+            }
+            composable(AppDestination.Tasks.route) {
+                TasksRoute(
+                    onAdd = { navController.navigate(AppDestination.AddTask.route()) },
+                    onTask = { navController.navigate("tasks/$it") },
+                )
+            }
+            composable(
+                route = AppDestination.AddTask.route,
+                arguments = listOf(
+                    navArgument("date") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("start") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val initialDate = entry.arguments?.getString("date")
+                val initialStart = entry.arguments?.getString("start")
+                TaskFormRoute(
+                    taskId = null,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                    initialDate = initialDate,
+                    initialStartTime = initialStart,
+                )
+            }
+            composable(AppDestination.TaskDetails.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("taskId"))
+                TaskDetailsRoute(
+                    id = id,
+                    onEdit = { navController.navigate("tasks/$it/edit") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.EditTask.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("taskId"))
+                TaskFormRoute(
+                    taskId = id,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.Habits.route) {
+                HabitsRoute(
+                    onAdd = { navController.navigate(AppDestination.AddHabit.route) },
+                    onHabit = { navController.navigate("habits/$it") },
+                    onEdit = { navController.navigate("habits/$it/edit") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.HabitDetails.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("habitId"))
+                HabitDetailsRoute(
+                    habitId = id,
+                    onEdit = { navController.navigate("habits/$it/edit") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.AddHabit.route) {
+                HabitFormRoute(
+                    habitId = null,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.EditHabit.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("habitId"))
+                HabitFormRoute(
+                    habitId = id,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 }
-

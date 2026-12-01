@@ -51,8 +51,8 @@ data class Habit(
         }.getOrNull() ?: expectedTime
     }
 
-    fun streakDescription(): String {
-        val count = currentStreak
+    fun streakDescription(referenceDate: LocalDate = LocalDate.now()): String {
+        val count = calculateStreak(referenceDate)
         val unit = if (frequency == HabitFrequency.DAILY || targetPerWeek >= 7) {
             if (count == 1) "day" else "days"
         } else {

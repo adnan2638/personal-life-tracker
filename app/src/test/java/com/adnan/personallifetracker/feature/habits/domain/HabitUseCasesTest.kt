@@ -209,7 +209,7 @@ class HabitUseCasesTest {
             completions = listOf("2026-09-11", "2026-09-10", "2026-09-09")
         )
         assertEquals(3, dailyHabit.calculateStreak(refDate))
-        assertEquals("3 days", dailyHabit.streakDescription())
+        assertEquals("3 days", dailyHabit.streakDescription(refDate))
 
         // Weekly habit (target 4): consecutive weeks achieving target
         // Previous week: 2026-08-31 to 2026-09-06 (achieved with 4 workouts)
@@ -230,6 +230,7 @@ class HabitUseCasesTest {
         )
         // Prior week was achieved, current week is in progress -> 1 week streak intact!
         assertEquals(1, weeklyInProgress.calculateStreak(refDate))
+        assertEquals("1 week", weeklyInProgress.streakDescription(refDate))
 
         // User finishes 4th workout for current week on Friday 2026-09-11:
         val weeklyAchieved = weeklyInProgress.copy(
@@ -237,6 +238,7 @@ class HabitUseCasesTest {
         )
         // Now current week (4) + previous week (4) -> streak jumps to 2!
         assertEquals(2, weeklyAchieved.calculateStreak(refDate))
+        assertEquals("2 weeks", weeklyAchieved.streakDescription(refDate))
     }
 
     @Test

@@ -16,7 +16,12 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 
 @Composable
-fun TasksRoute(onAdd: () -> Unit, onTask: (String) -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
+fun TasksRoute(
+    onAdd: () -> Unit,
+    onTask: (String) -> Unit,
+    selectedDate: String? = null,
+    viewModel: TasksViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsState()
     val now = System.currentTimeMillis()
     val tasks = state.tasks.sortedWith(compareBy<Task> { !it.isUnresolvedOverdue(now) }.thenBy { it.priority != TaskPriority.HIGH }.thenBy { it.startAt ?: Long.MAX_VALUE }.thenBy { it.deadlineAt ?: Long.MAX_VALUE })
@@ -36,10 +41,17 @@ fun TasksRoute(onAdd: () -> Unit, onTask: (String) -> Unit, viewModel: TasksView
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun TaskFormRoute(taskId: String?, onDone: () -> Unit, onBack: () -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
+fun TaskFormRoute(
+    taskId: String?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    initialDate: String? = null,
+    initialStartTime: String? = null,
+    viewModel: TasksViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsState(); val existing = state.tasks.firstOrNull { it.id == taskId }
-    var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }; var notes by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }; var date by remember(existing) { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
-    var start by remember(existing) { mutableStateOf(existing?.startAt?.let(::formatInputTime).orEmpty()) }; var deadline by remember(existing) { mutableStateOf(existing?.deadlineAt?.let(::formatInputTime).orEmpty()) }; var duration by remember(existing) { mutableStateOf(existing?.estimatedDurationMinutes?.toString().orEmpty()) }; var categoryId by remember(existing) { mutableStateOf(existing?.categoryId) }; var priority by remember(existing) { mutableStateOf(existing?.priority ?: TaskPriority.MEDIUM) }
+    var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }; var notes by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }; var date by remember(existing, initialDate) { mutableStateOf(existing?.date ?: initialDate ?: LocalDate.now().toString()) }
+    var start by remember(existing, initialStartTime) { mutableStateOf(existing?.startAt?.let(::formatInputTime) ?: initialStartTime.orEmpty()) }; var deadline by remember(existing) { mutableStateOf(existing?.deadlineAt?.let(::formatInputTime).orEmpty()) }; var duration by remember(existing) { mutableStateOf(existing?.estimatedDurationMinutes?.toString().orEmpty()) }; var categoryId by remember(existing) { mutableStateOf(existing?.categoryId) }; var priority by remember(existing) { mutableStateOf(existing?.priority ?: TaskPriority.MEDIUM) }
     Scaffold(topBar = { TopAppBar(title = { Text(if (taskId == null) "Add Task" else "Edit Task") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { padding -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth(), isError = state.error?.contains("title", true) == true) }
         item { OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
