@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.adnan.personallifetracker.core.database.AppDatabase
 import com.adnan.personallifetracker.feature.goals.data.local.GoalEntity
 import com.adnan.personallifetracker.feature.habits.data.local.HabitCompletionEntity
+import com.adnan.personallifetracker.feature.reminders.data.local.ReminderEntity
 import com.adnan.personallifetracker.feature.habits.data.local.HabitEntity
 import com.adnan.personallifetracker.feature.settings.domain.BackupCategoryRecord
 import com.adnan.personallifetracker.feature.settings.domain.BackupDocumentGateway
@@ -33,10 +34,11 @@ import kotlinx.coroutines.withContext
  * Room-backed implementation of [DataSafetyRepository].
  *
  * Both export and restore run inside `database.withTransaction` so:
- *  - Export reads a consistent point-in-time snapshot across all 5 tables.
+ *  - Export reads a consistent point-in-time snapshot across all 6 tables (Batch 8 added the
+ *    `reminder` table).
  *  - Restore deletes child tables before parent tables and inserts parent tables before
- *    child tables (`task_category -> task`, `habit -> habit_completion`, `goal`), preserving
- *    foreign-key constraints and rolling back atomically on any failure.
+ *    child tables (`task_category -> task`, `habit -> habit_completion`, `goal`, `reminder`),
+ *    preserving foreign-key constraints and rolling back atomically on any failure.
  */
 @Singleton
 class RoomDataSafetyRepository @Inject constructor(
@@ -51,6 +53,7 @@ class RoomDataSafetyRepository @Inject constructor(
                 habitsCount = database.habitDao().countAllHabits(),
                 habitCompletionsCount = database.habitDao().countAllCompletions(),
                 goalsCount = database.goalDao().countAll(),
+                remindersCount = database.reminderDao().countAll(),
             )
         }
 
@@ -63,6 +66,7 @@ class RoomDataSafetyRepository @Inject constructor(
         val habits = database.habitDao().getAllHabitsForBackup().map { it.toBackupRecord() }
         val completions = database.habitDao().getAllCompletionsForBackup().map { it.toBackupRecord() }
         val goals = database.goalDao().getAllForBackup().map { it.toBackupRecord() }
+        val reminders = database.reminderDao().getAllForBackup().map { it.toBackupRecord() }
 
         BackupPayload(
             appVersionName = appVersionName,
@@ -72,6 +76,7 @@ class RoomDataSafetyRepository @Inject constructor(
             habits = habits,
             habitCompletions = completions,
             goals = goals,
+            reminders = reminders,
         )
     }
 
@@ -81,6 +86,7 @@ class RoomDataSafetyRepository @Inject constructor(
         val habitEntities = validatedPayload.habits.map { it.toEntity() }
         val completionEntities = validatedPayload.habitCompletions.map { it.toEntity() }
         val goalEntities = validatedPayload.goals.map { it.toEntity() }
+        val reminderEntities = validatedPayload.reminders.map { it.toEntity() }
 
         database.withTransaction {
             // Delete child rows first so foreign-key relationships are never violated.
@@ -89,6 +95,7 @@ class RoomDataSafetyRepository @Inject constructor(
             database.habitDao().deleteAllCompletions()
             database.habitDao().deleteAllHabits()
             database.goalDao().deleteAll()
+            database.reminderDao().deleteAll()
 
             // Insert parent rows before child rows.
             if (categoryEntities.isNotEmpty()) {
@@ -105,6 +112,9 @@ class RoomDataSafetyRepository @Inject constructor(
             }
             if (goalEntities.isNotEmpty()) {
                 database.goalDao().insertAll(goalEntities)
+            }
+            if (reminderEntities.isNotEmpty()) {
+                database.reminderDao().upsertAll(reminderEntities)
             }
         }
     }
@@ -277,4 +287,37 @@ private fun BackupGoalRecord.toEntity() = GoalEntity(
     updatedAt = updatedAt,
     completedAt = completedAt,
     archivedAt = archivedAt,
+)
+
+private fun ReminderEntity.toBackupRecord() = com.adnan.personallifetracker.feature.settings.domain.BackupReminderRecord(
+    id = id,
+    targetType = targetType,
+    targetId = targetId,
+    enabled = enabled,
+    scheduledDate = scheduledDate,
+    scheduledTime = scheduledTime,
+    repeatRule = repeatRule,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    lastFiredAt = lastFiredAt,
+)
+
+/**
+ * Restored reminders are re-armed by the reconciliation authority immediately after the restore
+ * transaction commits, so `targetArchived`/`targetCompleted` caches are recomputed rather than
+ * trusted from the file.
+ */
+private fun com.adnan.personallifetracker.feature.settings.domain.BackupReminderRecord.toEntity() = ReminderEntity(
+    id = id,
+    targetType = targetType,
+    targetId = targetId,
+    enabled = enabled,
+    scheduledDate = scheduledDate,
+    scheduledTime = scheduledTime,
+    repeatRule = repeatRule,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    lastFiredAt = lastFiredAt,
+    targetArchived = false,
+    targetCompleted = false,
 )

@@ -54,6 +54,7 @@ import java.util.Locale
 fun SettingsRoute(
     onOpenDataSafety: () -> Unit,
     onOpenWhatsNew: () -> Unit,
+    onOpenReminders: () -> Unit,
     onBack: () -> Unit,
     viewModel: DataSafetyViewModel = hiltViewModel(),
 ) {
@@ -80,6 +81,19 @@ fun SettingsRoute(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            SettingsSectionHeader("REMINDERS")
+            SettingsActionRow(
+                title = "Reminders & Notifications",
+                subtitle = "Review every task and habit reminder, delivery permissions, and re-arm scheduling",
+                onClick = onOpenReminders,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            Spacer(Modifier.height(AppSpacing.lg))
+
             SettingsSectionHeader("DATA & PRIVACY")
             SettingsActionRow(
                 title = "Data Safety & Local Backup",
@@ -245,6 +259,7 @@ fun DataSafetyRoute(
                         CountLine("Habits (including archived)", counts.habitsCount)
                         CountLine("Habit completion entries", counts.habitCompletionsCount)
                         CountLine("Goals (including archived)", counts.goalsCount)
+                        CountLine("Reminders", counts.remindersCount)
                     }
                 }
             }
@@ -296,7 +311,7 @@ fun DataSafetyRoute(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                SafetyBullet("Backups are plain UTF-8 JSON files containing your tasks, habits, and goals. Store exported files somewhere you trust.")
+                SafetyBullet("Backups are plain UTF-8 JSON files containing your tasks, habits, goals, and reminder settings. Store exported files somewhere you trust.")
                 SafetyBullet("Before restoring, the app validates the backup format, schema version, and category/habit relationships without touching your current data.")
                 SafetyBullet("Restoring replaces your current database in a single atomic transaction after your confirmation. If anything fails, your existing records remain intact.")
             }
@@ -327,7 +342,8 @@ fun DataSafetyRoute(
                             "${pending.incomingCounts.categoriesCount} categories, " +
                             "${pending.incomingCounts.habitsCount} habits " +
                             "(${pending.incomingCounts.habitCompletionsCount} completions), " +
-                            "${pending.incomingCounts.goalsCount} goals.",
+                            "${pending.incomingCounts.goalsCount} goals, " +
+                            "${pending.incomingCounts.remindersCount} reminders.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(

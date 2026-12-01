@@ -113,6 +113,25 @@ object BackupJsonCodec {
             sb.append("}")
         }
         if (payload.goals.isNotEmpty()) sb.append("\n  ")
+        sb.append("],\n")
+
+        sb.append("  \"reminders\": [")
+        payload.reminders.forEachIndexed { idx, r ->
+            if (idx > 0) sb.append(",")
+            sb.append("\n    {")
+            sb.append("\"id\":"); appendJsonString(sb, r.id)
+            sb.append(",\"targetType\":"); appendJsonString(sb, r.targetType)
+            sb.append(",\"targetId\":"); appendJsonString(sb, r.targetId)
+            sb.append(",\"enabled\":").append(r.enabled)
+            sb.append(",\"scheduledDate\":"); appendJsonString(sb, r.scheduledDate)
+            sb.append(",\"scheduledTime\":"); appendJsonString(sb, r.scheduledTime)
+            sb.append(",\"repeatRule\":"); appendJsonString(sb, r.repeatRule)
+            sb.append(",\"createdAt\":").append(r.createdAt)
+            sb.append(",\"updatedAt\":").append(r.updatedAt)
+            sb.append(",\"lastFiredAt\":"); appendNullableLong(sb, r.lastFiredAt)
+            sb.append("}")
+        }
+        if (payload.reminders.isNotEmpty()) sb.append("\n  ")
         sb.append("]\n")
         sb.append("}\n")
         return sb.toString()
@@ -224,6 +243,22 @@ object BackupJsonCodec {
             )
         }
 
+        val reminders = root.optionalArray("reminders").map { node ->
+            val obj = node.asObj("reminders")
+            BackupReminderRecord(
+                id = obj.requireString("id"),
+                targetType = obj.requireString("targetType"),
+                targetId = obj.requireString("targetId"),
+                enabled = obj.requireBoolean("enabled"),
+                scheduledDate = obj.requireString("scheduledDate"),
+                scheduledTime = obj.requireString("scheduledTime"),
+                repeatRule = obj.requireString("repeatRule"),
+                createdAt = obj.requireLong("createdAt"),
+                updatedAt = obj.requireLong("updatedAt"),
+                lastFiredAt = obj.optionalLong("lastFiredAt"),
+            )
+        }
+
         return BackupPayload(
             formatId = formatId,
             backupFormatVersion = backupFormatVersion,
@@ -235,6 +270,7 @@ object BackupJsonCodec {
             habits = habits,
             habitCompletions = completions,
             goals = goals,
+            reminders = reminders,
         )
     }
 

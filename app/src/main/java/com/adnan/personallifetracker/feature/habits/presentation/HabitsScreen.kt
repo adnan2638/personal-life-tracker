@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.adnan.personallifetracker.core.designsystem.theme.AppSpacing
 import com.adnan.personallifetracker.core.designsystem.theme.LocalSemanticColors
+import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderDraft
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderSection
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderStatusCard
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderViewModel
 import com.adnan.personallifetracker.feature.habits.domain.CreateHabitCommand
 import com.adnan.personallifetracker.feature.habits.domain.Habit
 import com.adnan.personallifetracker.feature.habits.domain.HabitAnalytics
@@ -415,11 +421,28 @@ fun HabitDetailsRoute(
     onEdit: (String) -> Unit,
     onBack: () -> Unit,
     viewModel: HabitViewModel = hiltViewModel(),
+    reminderViewModel: ReminderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val habit = state.habits.firstOrNull { it.id == habitId }
     val todayDate = LocalDate.now()
     val semanticColors = LocalSemanticColors.current
+    val reminderUi by reminderViewModel.status.collectAsState()
+    LaunchedEffect(habitId, habit?.updatedAt, habit?.archivedAt) {
+        if (habit != null) {
+            reminderViewModel.loadDraft(
+                targetType = ReminderTargetType.HABIT,
+                targetId = habitId,
+                targetArchived = habit.archivedAt != null,
+                targetCompleted = false,
+            ) { }
+        }
+    }
+    val reminderStatus =
+        reminderUi.statuses[com.adnan.personallifetracker.core.domain.reminder.Reminder.idFor(
+            ReminderTargetType.HABIT,
+            habitId,
+        )]
 
     Scaffold(
         topBar = {
@@ -555,8 +578,31 @@ fun HabitDetailsRoute(
                             Text("Frequency: ${habit.frequency.name}", style = MaterialTheme.typography.bodyMedium)
                             Text("Weekly Target: ${habit.targetPerWeek} time(s) per week", style = MaterialTheme.typography.bodyMedium)
                             Text("Expected Time: ${habit.formattedExpectedTime() ?: "Not scheduled"}", style = MaterialTheme.typography.bodyMedium)
-                            Text("Reminder: ${if (habit.reminderEnabled) "Enabled" else "Disabled"}", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "Reminder: " + (reminderStatus?.summaryLabel
+                                    ?: if (habit.reminderEnabled) "Enabled" else "Disabled"),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
+                    }
+                    Spacer(Modifier.height(AppSpacing.md))
+                    ReminderStatusCard(
+                        status = reminderStatus ?: com.adnan.personallifetracker.core.domain.reminder.ReminderStatus(
+                            targetType = ReminderTargetType.HABIT,
+                            targetId = habitId,
+                            targetEligible = habit.archivedAt == null,
+                        ),
+                        onEdit = { onEdit(habit.id) },
+                        onToggleEnabled = { enabled ->
+                            reminderViewModel.toggleEnabled(ReminderTargetType.HABIT, habit.id, enabled)
+                        },
+                        onCancel = {
+                            reminderViewModel.cancelReminder(ReminderTargetType.HABIT, habit.id)
+                        },
+                    )
+                    reminderUi.error?.let { error ->
+                        Spacer(Modifier.height(AppSpacing.xs))
+                        Text(error, color = MaterialTheme.colorScheme.error)
                     }
                     Spacer(Modifier.height(AppSpacing.xl))
                 }
@@ -655,6 +701,7 @@ fun HabitFormRoute(
     onDone: () -> Unit,
     onBack: () -> Unit,
     viewModel: HabitViewModel = hiltViewModel(),
+    reminderViewModel: ReminderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val existing = state.habits.firstOrNull { it.id == habitId }
@@ -664,7 +711,31 @@ fun HabitFormRoute(
     var frequency by remember(existing) { mutableStateOf(existing?.frequency ?: HabitFrequency.WEEKLY) }
     var targetPerWeek by remember(existing) { mutableIntStateOf(existing?.targetPerWeek ?: 7) }
     var expectedTime by remember(existing) { mutableStateOf(existing?.expectedTime.orEmpty()) }
-    var reminderEnabled by remember(existing) { mutableStateOf(existing?.reminderEnabled ?: false) }
+
+    // The reminder editor is the single source of truth for scheduling. The legacy habit
+    // `reminderEnabled` flag is kept in sync from it so backup formats and existing tests remain
+    // valid, and so the habit is never given two competing schedules.
+    var reminderDraft by remember { mutableStateOf(ReminderDraft()) }
+    val reminderUi by reminderViewModel.status.collectAsState()
+    LaunchedEffect(habitId, existing?.updatedAt) {
+        if (habitId != null && existing != null) {
+            reminderViewModel.loadDraft(
+                targetType = ReminderTargetType.HABIT,
+                targetId = habitId,
+                targetArchived = existing.archivedAt != null,
+                targetCompleted = false,
+            ) { loaded ->
+                reminderDraft = loaded
+                // Prime the legacy fields from the stored reminder so an existing reminder shows
+                // its real time in the "expected time" field.
+                if (loaded.isPersisted) {
+                    expectedTime = loaded.timeText()
+                }
+            }
+        }
+    }
+    // Mirror editor changes into the legacy habit fields (kept in sync, never a second schedule).
+    val reminderEnabled = reminderDraft.enabled
 
     Scaffold(
         topBar = {
@@ -743,20 +814,19 @@ fun HabitFormRoute(
             }
 
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Reminder", style = MaterialTheme.typography.bodyLarge)
-                        Text("Notify at expected time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = reminderEnabled,
-                        onCheckedChange = { reminderEnabled = it },
-                    )
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(4.dp))
+                ReminderSection(
+                    draft = reminderDraft,
+                    onDraftChange = { draft ->
+                        reminderDraft = draft
+                        // Keep the legacy HH:mm field aligned with the chosen reminder time.
+                        if (draft.enabled) {
+                            expectedTime = draft.timeText()
+                        }
+                    },
+                    targetType = ReminderTargetType.HABIT,
+                )
             }
 
             item {
@@ -778,7 +848,15 @@ fun HabitFormRoute(
             item {
                 Button(
                     onClick = {
-                        val trimmedTime = expectedTime.trim().ifBlank { null }
+                        val trimmedTime = if (reminderDraft.enabled) reminderDraft.timeText() else expectedTime.trim().ifBlank { null }
+                        val persistReminder: (String) -> Unit = { savedHabitId ->
+                            reminderViewModel.persistDraft(
+                                targetType = ReminderTargetType.HABIT,
+                                targetId = savedHabitId,
+                                draft = reminderDraft,
+                                onDone = onDone,
+                            )
+                        }
                         if (habitId == null) {
                             viewModel.create(
                                 CreateHabitCommand(
@@ -789,7 +867,7 @@ fun HabitFormRoute(
                                     expectedTime = trimmedTime,
                                     reminderEnabled = reminderEnabled,
                                 ),
-                                onDone = onDone,
+                                onCreated = { savedHabitId -> persistReminder(savedHabitId) },
                             )
                         } else {
                             viewModel.update(
@@ -802,7 +880,7 @@ fun HabitFormRoute(
                                     expectedTime = trimmedTime,
                                     reminderEnabled = reminderEnabled,
                                 ),
-                                onDone = onDone,
+                                onDone = { persistReminder(habitId) },
                             )
                         }
                     },
@@ -810,6 +888,9 @@ fun HabitFormRoute(
                 ) {
                     Text(if (habitId == null) "Save habit" else "Update habit")
                 }
+            }
+            reminderUi.error?.let { error ->
+                item { Text(error, color = MaterialTheme.colorScheme.error) }
             }
 
             if (habitId != null) {

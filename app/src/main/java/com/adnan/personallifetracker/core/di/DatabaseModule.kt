@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.adnan.personallifetracker.core.database.AppDatabase
 import com.adnan.personallifetracker.feature.goals.data.local.GoalDao
 import com.adnan.personallifetracker.feature.tasks.data.local.TaskCategoryDao
+import com.adnan.personallifetracker.feature.reminders.data.local.ReminderDao
 import com.adnan.personallifetracker.feature.tasks.data.local.TaskDao
 import dagger.Module
 import dagger.Provides
@@ -52,9 +53,35 @@ object DatabaseModule {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_goal_status` ON `goal` (`status`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_goal_archivedAt` ON `goal` (`archivedAt`)")
     } }
-    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2, migration2To3, migration3To4).build()
+    /**
+     * Adds the standalone `reminder` table (Batch 8). No existing table is altered and no
+     * historical row is rewritten, so task/habit/goal data is preserved untouched.
+     * The DDL must match Room's generated schema exactly, including index names.
+     */
+    private val migration4To5 = object : Migration(4, 5) { override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `reminder` (" +
+                "`id` TEXT NOT NULL, " +
+                "`targetType` TEXT NOT NULL, " +
+                "`targetId` TEXT NOT NULL, " +
+                "`enabled` INTEGER NOT NULL, " +
+                "`scheduledDate` TEXT NOT NULL, " +
+                "`scheduledTime` TEXT NOT NULL, " +
+                "`repeatRule` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, " +
+                "`lastFiredAt` INTEGER, " +
+                "`targetArchived` INTEGER NOT NULL, " +
+                "`targetCompleted` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_reminder_target` ON `reminder` (`targetType`, `targetId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminder_enabled` ON `reminder` (`enabled`)")
+    } }
+    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2, migration2To3, migration3To4, migration4To5).build()
     @Provides fun provideTaskDao(database: AppDatabase): TaskDao = database.taskDao()
     @Provides fun provideTaskCategoryDao(database: AppDatabase): TaskCategoryDao = database.taskCategoryDao()
     @Provides fun provideHabitDao(database: AppDatabase): com.adnan.personallifetracker.feature.habits.data.local.HabitDao = database.habitDao()
     @Provides fun provideGoalDao(database: AppDatabase): GoalDao = database.goalDao()
+    @Provides fun provideReminderDao(database: AppDatabase): ReminderDao = database.reminderDao()
 }

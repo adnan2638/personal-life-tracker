@@ -14,6 +14,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
 import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderCenterRoute
 import com.adnan.personallifetracker.feature.settings.presentation.DataSafetyRoute
 import com.adnan.personallifetracker.feature.settings.presentation.SettingsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskDetailsRoute
@@ -63,12 +65,28 @@ private val topLevelRoutes = TopLevelTab.entries.map { it.destination.route }.to
 @Composable
 fun PersonalLifeTrackerNavHost(
     whatsNewViewModel: WhatsNewViewModel = hiltViewModel(),
+    /** Route requested by a reminder notification tap (consumed once). */
+    externalDeepLinkRoute: String? = null,
+    onExternalDeepLinkHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val showBottomBar = currentDestination?.route in topLevelRoutes
     val whatsNewState by whatsNewViewModel.state.collectAsState()
+
+    // A reminder notification tap opens the owning Task or Habit. Routes are validated against
+    // the destination list so a malformed intent extra can never crash navigation.
+    LaunchedEffect(externalDeepLinkRoute) {
+        val route = externalDeepLinkRoute?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        val isKnown = route == AppDestination.Reminders.route ||
+            route.startsWith("tasks/") ||
+            route.startsWith("habits/")
+        if (isKnown) {
+            runCatching { navController.navigate(route) { launchSingleTop = true } }
+        }
+        onExternalDeepLinkHandled()
+    }
 
     whatsNewState.releaseToShow?.let { releaseNote ->
         WhatsNewDialog(
@@ -300,6 +318,11 @@ fun PersonalLifeTrackerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenReminders = {
+                        navController.navigate(AppDestination.Reminders.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -311,6 +334,13 @@ fun PersonalLifeTrackerNavHost(
             composable(AppDestination.WhatsNew.route) {
                 WhatsNewRoute(
                     onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.Reminders.route) {
+                ReminderCenterRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenTask = { taskId -> navController.navigate("tasks/$taskId") },
+                    onOpenHabit = { habitId -> navController.navigate("habits/$habitId") },
                 )
             }
         }

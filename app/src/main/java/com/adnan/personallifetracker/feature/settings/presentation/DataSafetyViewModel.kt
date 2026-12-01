@@ -13,6 +13,7 @@ import com.adnan.personallifetracker.feature.settings.domain.ExportBackupToDocum
 import com.adnan.personallifetracker.feature.settings.domain.GetLocalDataSummaryUseCase
 import com.adnan.personallifetracker.feature.settings.domain.PrepareBackupRestoreUseCase
 import com.adnan.personallifetracker.feature.settings.domain.PrepareRestoreOutcome
+import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
 import com.adnan.personallifetracker.feature.whatsnew.domain.InstalledAppVersionProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -43,6 +44,7 @@ class DataSafetyViewModel @Inject constructor(
     repository: DataSafetyRepository,
     documentGateway: BackupDocumentGateway,
     private val versionProvider: InstalledAppVersionProvider,
+    private val reconcileReminders: ReconcileRemindersUseCase,
 ) : ViewModel() {
 
     private val getSummary = GetLocalDataSummaryUseCase(repository)
@@ -143,6 +145,9 @@ class DataSafetyViewModel @Inject constructor(
         viewModelScope.launch {
             when (val outcome = confirmRestore(pending.payload)) {
                 is ExecuteRestoreOutcome.Success -> {
+                    // Reminder alarms are rebuilt from the restored rows so a restore can never
+                    // leave stale alarms pointing at pre-restore task/habit ids.
+                    runCatching { reconcileReminders() }
                     val refreshed = runCatching { getSummary() }.getOrDefault(outcome.restoredCounts)
                     _state.value = _state.value.copy(
                         isBusy = false,

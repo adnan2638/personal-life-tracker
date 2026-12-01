@@ -123,6 +123,32 @@ class DataSafetyBackupTest {
                 completedAt = 2_500L,
             ),
         ),
+        reminders = listOf(
+            BackupReminderRecord(
+                id = "task:task-1",
+                targetType = "TASK",
+                targetId = "task-1",
+                enabled = true,
+                scheduledDate = "2026-12-02",
+                scheduledTime = "09:30",
+                repeatRule = "ONCE",
+                createdAt = 1_000L,
+                updatedAt = 1_000L,
+                lastFiredAt = null,
+            ),
+            BackupReminderRecord(
+                id = "habit:habit-1",
+                targetType = "HABIT",
+                targetId = "habit-1",
+                enabled = true,
+                scheduledDate = "2026-12-01",
+                scheduledTime = "21:00",
+                repeatRule = "DAILY",
+                createdAt = 500L,
+                updatedAt = 600L,
+                lastFiredAt = 900L,
+            ),
+        ),
         goals = listOf(
             BackupGoalRecord(
                 id = "goal-1",
@@ -160,7 +186,7 @@ class DataSafetyBackupTest {
         val newerFormatVersion = BackupValidator.validate(base.copy(backupFormatVersion = 99))
         assertTrue(newerFormatVersion is BackupValidationResult.Invalid)
 
-        val futureRoomSchema = BackupValidator.validate(base.copy(roomSchemaVersion = 5))
+        val futureRoomSchema = BackupValidator.validate(base.copy(roomSchemaVersion = 6))
         assertTrue(futureRoomSchema is BackupValidationResult.Invalid)
     }
 
@@ -280,5 +306,78 @@ class DataSafetyBackupTest {
         assertTrue(result is ExecuteRestoreOutcome.Failure)
         // Existing user data remains untouched
         assertEquals(existingData, repo.current)
+    }
+
+    // ── Batch 8: reminder persistence in backups ───────────────────────────
+
+    @Test
+    fun reminders_round_trip_through_json() {
+        val payload = sampleValidPayload()
+        val json = BackupJsonCodec.encode(payload)
+        val decoded = BackupJsonCodec.decodeAndValidate(json)
+
+        assertTrue(decoded is BackupCodecResult.Success)
+        val restored = (decoded as BackupCodecResult.Success).payload
+        assertEquals(payload.reminders, restored.reminders)
+        assertEquals(2, restored.summary.remindersCount)
+    }
+
+    @Test
+    fun backups_without_a_reminders_section_stay_readable() {
+        val json = BackupJsonCodec.encode(sampleValidPayload())
+        // Simulate a Batch 7B-era file written before the reminder table existed.
+        val legacyJson = json
+            .replace(",\n  \"reminders\": [", ",\n  \"legacyReminders\": [")
+        val decoded = BackupJsonCodec.decodeAndValidate(legacyJson)
+
+        assertTrue(decoded is BackupCodecResult.Success)
+        assertEquals(0, (decoded as BackupCodecResult.Success).payload.reminders.size)
+    }
+
+    @Test
+    fun reminder_for_missing_target_is_rejected() {
+        val payload = sampleValidPayload().copy(
+            reminders = listOf(
+                BackupReminderRecord(
+                    id = "task:missing",
+                    targetType = "TASK",
+                    targetId = "missing",
+                    enabled = true,
+                    scheduledDate = "2026-12-02",
+                    scheduledTime = "09:30",
+                    repeatRule = "ONCE",
+                    createdAt = 1L,
+                    updatedAt = 1L,
+                    lastFiredAt = null,
+                ),
+            ),
+        )
+        assertTrue(BackupValidator.validate(payload) is BackupValidationResult.Invalid)
+    }
+
+    @Test
+    fun duplicate_or_malformed_reminders_are_rejected() {
+        val base = sampleValidPayload()
+        val duplicate = base.reminders.first()
+        assertTrue(
+            BackupValidator.validate(base.copy(reminders = base.reminders + duplicate)) is
+                BackupValidationResult.Invalid,
+        )
+        assertTrue(
+            BackupValidator.validate(
+                base.copy(reminders = listOf(duplicate.copy(scheduledTime = "25:99"))),
+            ) is BackupValidationResult.Invalid,
+        )
+        assertTrue(
+            BackupValidator.validate(
+                base.copy(reminders = listOf(duplicate.copy(repeatRule = "WEEKLY"))),
+            ) is BackupValidationResult.Invalid,
+        )
+        // Reminder id must be derived from target type + id (`task:<id>` / `habit:<id>`).
+        assertTrue(
+            BackupValidator.validate(
+                base.copy(reminders = listOf(duplicate.copy(id = "habit:task-1"))),
+            ) is BackupValidationResult.Invalid,
+        )
     }
 }

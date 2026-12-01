@@ -18,6 +18,8 @@ data class BackupPayload(
     val habits: List<BackupHabitRecord>,
     val habitCompletions: List<BackupHabitCompletionRecord>,
     val goals: List<BackupGoalRecord>,
+    /** Batch 8: reminder configuration (optional section; absent in older backup files). */
+    val reminders: List<BackupReminderRecord> = emptyList(),
 ) {
     val summary: BackupRecordCounts
         get() = BackupRecordCounts(
@@ -26,12 +28,13 @@ data class BackupPayload(
             habitsCount = habits.size,
             habitCompletionsCount = habitCompletions.size,
             goalsCount = goals.size,
+            remindersCount = reminders.size,
         )
 
     companion object {
         const val FORMAT_ID = "com.adnan.personallifetracker.backup"
         const val CURRENT_FORMAT_VERSION = 1
-        const val CURRENT_ROOM_SCHEMA_VERSION = 4
+        const val CURRENT_ROOM_SCHEMA_VERSION = 5
     }
 }
 
@@ -41,9 +44,11 @@ data class BackupRecordCounts(
     val habitsCount: Int = 0,
     val habitCompletionsCount: Int = 0,
     val goalsCount: Int = 0,
+    val remindersCount: Int = 0,
 ) {
     val totalRecords: Int
-        get() = categoriesCount + tasksCount + habitsCount + habitCompletionsCount + goalsCount
+        get() = categoriesCount + tasksCount + habitsCount + habitCompletionsCount +
+            goalsCount + remindersCount
 }
 
 data class BackupCategoryRecord(
@@ -103,4 +108,23 @@ data class BackupGoalRecord(
     val updatedAt: Long,
     val completedAt: Long?,
     val archivedAt: Long?,
+)
+
+/**
+ * Reminder row as stored in a backup.
+ *
+ * Added in Batch 8 as an *optional* section so backup format version 1 files written before
+ * reminders existed remain readable; a missing section simply means "no reminders".
+ */
+data class BackupReminderRecord(
+    val id: String,
+    val targetType: String,
+    val targetId: String,
+    val enabled: Boolean,
+    val scheduledDate: String,
+    val scheduledTime: String,
+    val repeatRule: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastFiredAt: Long?,
 )

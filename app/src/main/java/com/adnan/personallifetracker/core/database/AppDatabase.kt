@@ -12,6 +12,8 @@ import com.adnan.personallifetracker.feature.habits.data.local.HabitCompletionEn
 import com.adnan.personallifetracker.feature.habits.data.local.HabitDao
 import com.adnan.personallifetracker.feature.goals.data.local.GoalDao
 import com.adnan.personallifetracker.feature.goals.data.local.GoalEntity
+import com.adnan.personallifetracker.feature.reminders.data.local.ReminderDao
+import com.adnan.personallifetracker.feature.reminders.data.local.ReminderEntity
 
 @Database(
     entities = [
@@ -20,8 +22,9 @@ import com.adnan.personallifetracker.feature.goals.data.local.GoalEntity
         HabitEntity::class,
         HabitCompletionEntity::class,
         GoalEntity::class,
+        ReminderEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -30,4 +33,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun taskCategoryDao(): TaskCategoryDao
     abstract fun habitDao(): HabitDao
     abstract fun goalDao(): GoalDao
+    abstract fun reminderDao(): ReminderDao
 }

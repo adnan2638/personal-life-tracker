@@ -16,6 +16,18 @@ object ReleaseNotesCatalog {
 
     val allReleases: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionName = "0.3.0",
+            title = "Reliable Reminders",
+            summary = "Set reminders for tasks and habits, and know exactly when they will fire.",
+            highlights = listOf(
+                "Task reminders: set a date and time on any task, choose once or every day, and edit or cancel it at any moment.",
+                "Habit reminders: the habit reminder toggle now really schedules a daily check-in at your chosen time instead of only saving a flag.",
+                "Reliability: reminders are restored after a reboot, after the app updates, and after a time-zone change, with a periodic background check re-arming anything Android drops.",
+                "Honest status: every reminder shows whether it is armed, paused, or blocked, plus the notification and exact-alarm permissions that decide delivery.",
+                "Reminders are included in local backup and restore, and they never mark a task or habit as done for you.",
+            ),
+        ),
+        ReleaseNote(
             versionName = "0.2.0",
             title = "Goals, Release Notes & Data Safety",
             summary = "Track long-term goals alongside your daily schedule, and inspect how your data stays on this device.",

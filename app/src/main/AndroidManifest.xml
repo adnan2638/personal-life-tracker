@@ -1,11 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Batch 8 reminder permissions.
+
+      POST_NOTIFICATIONS (API 33+): runtime-requested from the reminder editor before a reminder
+      can be created. Without it reminders are saved but never shown, and the UI says so.
+
+      RECEIVE_BOOT_COMPLETED: Android clears all alarms at reboot. This lets the app re-arm the
+      stored reminders without waiting for the user to open it.
+
+      SCHEDULE_EXACT_ALARM (API 31/32) and USE_EXACT_ALARM (API 33+): a reminder is a precise,
+      user-visible schedule, which is the documented allowed use. Both are declared with
+      maxSdkVersion boundaries so exactly one applies per platform version. When exact alarms are
+      unavailable the scheduler degrades to an inexact alarm instead of dropping the reminder.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <application android:name=".PersonalLifeTrackerApplication" android:allowBackup="false" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.PersonalLifeTracker">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Fires a single scheduled reminder; not exported, only our own PendingIntents reach it. -->
+        <receiver
+            android:name=".core.scheduling.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <!--
+          Re-arms reminders after events that invalidate the OS alarm registry. Boot/package
+          replacement/time changes are protected system broadcasts, so this receiver must be
+          exported; `ReminderRescheduleReceiver` ignores every action it does not own and never
+          reads notification content.
+        -->
+        <receiver
+            android:name=".core.scheduling.ReminderRescheduleReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

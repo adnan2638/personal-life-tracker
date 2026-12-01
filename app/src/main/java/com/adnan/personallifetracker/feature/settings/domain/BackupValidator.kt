@@ -1,5 +1,8 @@
 package com.adnan.personallifetracker.feature.settings.domain
 
+import com.adnan.personallifetracker.core.domain.reminder.Reminder
+import com.adnan.personallifetracker.core.domain.reminder.ReminderRepeat
+import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
 import com.adnan.personallifetracker.feature.goals.domain.model.GoalStatus
 import com.adnan.personallifetracker.feature.habits.domain.HabitFrequency
 import com.adnan.personallifetracker.feature.tasks.domain.model.CompletionTiming
@@ -215,6 +218,55 @@ object BackupValidator {
                     "Backup contains a goal with an invalid target date.",
                 )
             }
+        }
+
+        // ── 6. Reminders (Batch 8, optional section) ────────────────────────
+        val reminderTargetKeys = HashSet<Pair<String, String>>(payload.reminders.size)
+        val reminderIds = HashSet<String>(payload.reminders.size)
+        for (reminder in payload.reminders) {
+            if (reminder.id.isBlank()) {
+                return BackupValidationResult.Invalid("Backup contains a reminder with an empty ID.")
+            }
+            if (!reminderIds.add(reminder.id)) {
+                return BackupValidationResult.Invalid("Backup contains duplicate reminder IDs.")
+            }
+            val targetType = runCatching { ReminderTargetType.valueOf(reminder.targetType) }.getOrNull()
+                ?: return BackupValidationResult.Invalid(
+                    "Backup contains a reminder with an unknown target type.",
+                )
+            val targetExists = when (targetType) {
+                ReminderTargetType.TASK -> reminder.targetId in taskIds
+                ReminderTargetType.HABIT -> reminder.targetId in habitIds
+            }
+            if (!targetExists) {
+                return BackupValidationResult.Invalid(
+                    "Backup contains a reminder referencing a missing item (foreign-key violation).",
+                )
+            }
+            if (!reminderTargetKeys.add(reminder.targetType to reminder.targetId)) {
+                return BackupValidationResult.Invalid(
+                    "Backup contains two reminders for the same item.",
+                )
+            }
+            if (reminder.id != Reminder.idFor(targetType, reminder.targetId)) {
+                return BackupValidationResult.Invalid(
+                    "Backup contains a reminder with an inconsistent identifier.",
+                )
+            }
+            if (!isValidIsoDate(reminder.scheduledDate)) {
+                return BackupValidationResult.Invalid(
+                    "Backup contains a reminder with an invalid date.",
+                )
+            }
+            if (!isValidLocalTime(reminder.scheduledTime)) {
+                return BackupValidationResult.Invalid(
+                    "Backup contains a reminder with an invalid time.",
+                )
+            }
+            runCatching { ReminderRepeat.valueOf(reminder.repeatRule) }.getOrNull()
+                ?: return BackupValidationResult.Invalid(
+                    "Backup contains a reminder with an unknown repeat rule.",
+                )
         }
 
         // Normalize activeName on active categories in case activeName was omitted/null
