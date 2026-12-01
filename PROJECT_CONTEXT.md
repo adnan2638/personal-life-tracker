@@ -27,7 +27,7 @@ Scope:
 | Platform / language | Native Android / Kotlin |
 | UI | Jetpack Compose, Material 3 |
 | Architecture | Feature-oriented packages; MVVM/Clean Architecture principles |
-| Persistent data | Room (source of truth, version 2) |
+| Persistent data | Room (source of truth, version 4) |
 | Preferences | DataStore |
 | Dependency injection | Hilt |
 | Async / state | Coroutines + Flow |
@@ -57,7 +57,7 @@ Potential future modules are `:app`, `:core:common`, `:core:database`, `:core:do
 - Repositories mediate data access; DAOs remain in the data layer.
 - Database schema versions and migrations are explicit and tested as schema changes are introduced.
 - Historical records are append/preserve-oriented. Updating current goals or preferences must not rewrite previous records.
-- Current schema is Version 3: contains `task`, `task_category`, `habit`, and `habit_completion`. Category references are enforced through a Room foreign key. Migrations 1->2 and 2->3 are explicit and tested.
+- Current schema is Version 4: contains `task`, `task_category`, `habit`, `habit_completion`, and `goal`. Category references are enforced through a Room foreign key. Migrations 1->2, 2->3, and 3->4 are explicit; `exportSchema` is now `true` with `room.schemaLocation = app/schemas`, but no automated migration test exists yet (see GAP-031).
 - Task, category, and habit deletion is a soft archive operation. Archived records remain available for historical use.
 
 ### Task data model and rules
@@ -67,6 +67,25 @@ A task has a UUID-style ID, title, optional notes and category, date, optional s
 `completionTiming` is present only on `COMPLETED` tasks. Completing at or before a deadline is `ON_TIME`; completing after it is `LATE`. A task without a deadline never becomes missed automatically. The missed-task evaluator is intentionally deferred. `PARTIAL` is explicit and has no percentage/progress tracking.
 
 A category has a UUID-style ID, name, creation/update timestamps, and archive timestamp. Active names are unique case-insensitively at the database level; archiving clears the internal uniqueness key without deleting the record.
+
+### Goal data model and rules
+
+A goal is a long-term, manually reported objective. Goals are deliberately **independent of Tasks and Habits**: there are no milestones and no task/habit links in this slice.
+
+- `id`: UUID-style ID.
+- `title`: non-blank goal title.
+- `notes`: optional notes.
+- `progress`: integer 0..100, set by the user. Progress is never inferred from other records.
+- `status`: `ACTIVE`, `COMPLETED`, or `ARCHIVED`.
+- `targetDate`: optional ISO-8601 local date (`YYYY-MM-DD`).
+- `createdAt`, `updatedAt`, `completedAt`, `archivedAt`: timestamps for creation, modification, explicit completion, and soft archive.
+
+Rules:
+- Reaching 100% does **not** complete a goal; completion requires an explicit user action and is confirmed in the UI.
+- Completing a goal records `completedAt` and forces `progress` to 100 so the stored record cannot contradict itself.
+- Reopening a completed goal by reducing progress below 100 restores `ACTIVE` and clears `completedAt`.
+- Archiving is a soft archive: the row is preserved with all progress and completion data and is excluded from the active and completed lists.
+- Active goals with a past `targetDate` are flagged as overdue; completed and archived goals never are.
 
 ### Habit data model and rules
 
@@ -97,6 +116,10 @@ The application uses Navigation Compose with the following destinations defined 
 - `habits/add`: Habit creation form.
 - `habits/{habitId}`: Habit details and historical completion log.
 - `habits/{habitId}/edit`: Habit edit and archive form.
+- `goals`: Goals tab — active goals plus a separate completed section; archived goals are excluded.
+- `goals/add`: Goal creation form.
+- `goals/{goalId}`: Goal details — progress slider, complete (with confirmation), archive.
+- `goals/{goalId}/edit`: Goal edit form (descriptive fields only).
 
 ## Core business rules and architectural invariants
 
@@ -130,11 +153,12 @@ Feature order, schemas, and system permissions for subsequent phases require exp
 - Phase 1A task/category Room schema, DAO, repository, domain use cases, validation, and unit-test source.
 - Phase 1B Tasks list, add/edit form, details screen, category selection/creation, task lifecycle actions, navigation routes, and Dashboard entry point.
 - Habit vertical slice: Room database version 2 (`habit` and `habit_completion`), migration 1->2, repository with reactive completion history mapping (`HabitWithCompletions`), streak calculation, domain use cases (`CreateHabit`, `UpdateHabit`, `ArchiveHabit`, `CompleteHabit`, `UndoHabitCompletion`, `ObserveActiveHabits`), `HabitViewModel`, `HabitsRoute`, `HabitFormRoute`, navigation routes (`habits`, `habits/add`, `habits/{habitId}/edit`), and compact Dashboard summary.
+- Goals vertical slice (Batch 7A): Room `goal` table (schema v4, migration 3->4), `GoalRepository`, domain rules for manual 0-100% progress, explicit completion with confirmation, reopen-on-progress-drop, soft archive preserving all data, optional target date, `GoalsViewModel`, and `GoalsRoute`/`GoalDetailsRoute`/`GoalFormRoute`. Goals are independent of Tasks and Habits; milestones and task linking are not part of this slice.
 - Today vertical slice: Unified daily execution experience with `TodayRoute`, `TodayScreen`, `TodayViewModel`, `ObserveTodayTasksUseCase`, `TodayItem` union model, today's task execution actions (start/complete), active habit execution actions (complete/undo), empty and loading states, navigation route `today`, and Dashboard entry point.
 
 ## Deferred features
 
-Recurring tasks, missed-task scheduling, task notifications; exams, courses, syllabus and study tracking; math practice; ML sessions/timer; fitness and sleep tracking; Salah, Jama'ah, Qur'an, Hadith, and other Islamic activities; digital wellbeing and UsageStatsManager; focus mode/VPN blocking; rewards; penalties; goal engine; analytics; backup/import; cloud sync.
+Recurring tasks, missed-task scheduling, task notifications; exams, courses, syllabus and study tracking; math practice; ML sessions/timer; fitness and sleep tracking; Salah, Jama'ah, Qur'an, Hadith, and other Islamic activities; digital wellbeing and UsageStatsManager; focus mode/VPN blocking; rewards; penalties; goal milestones and task/habit linking; backup/import; cloud sync.
 
 ## Known limitations
 
@@ -146,7 +170,9 @@ Task, Habit, and Today domains have comprehensive unit tests:
 - `TaskUseCasesTest`: covers task validation, priority defaults, start/deadline validations, completion timing, partial status, category uniqueness, and archive preservation.
 - `HabitUseCasesTest`: covers habit creation, blank-name rejection, completions, undo completion, duplicate completion prevention, archive behavior, persisted completion history mapping, and streak calculations.
 - `TodayUseCasesTest`: covers today's task date filtering, empty state, active habit inclusion, task completion state reflection, and habit complete/undo state reflection.
-- Verification passes with `testDebugUnitTest` and `assembleDebug`.
+- `GoalUseCasesTest`: 26 tests covering goal creation and validation, edit semantics, progress updates and clamping, 100%-does-not-auto-complete, explicit completion (`completedAt`), reopen-on-progress-drop, idempotent completion, soft archive preserving data, observation excluding archived goals, overdue rules, display split, and summary aggregation.
+
+**Verification caveat (Batch 7A):** the Goals slice was authored in an environment without a JDK or Android SDK, so `testDebugUnitTest` and `assembleDebug` have **not** been executed against this batch. Earlier batches' claims above are historical records of runs made on the development machine. See `PROJECT_GAP_REGISTER.md` GAP-025 for a test-compilation defect that must be fixed before the suite can build.
 
 ## Git workflow
 

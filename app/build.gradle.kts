@@ -23,6 +23,9 @@ android {
     buildFeatures { compose = true; buildConfig = true }
 }
 
+// Room schema export: writes app/schemas/<version>.json so future migrations can be verified.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
     implementation(libs.androidx.core.ktx); implementation(libs.androidx.lifecycle.runtime.ktx); implementation(libs.androidx.lifecycle.runtime.compose); implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom)); implementation(libs.androidx.compose.ui); implementation(libs.androidx.compose.ui.graphics); implementation(libs.androidx.compose.ui.tooling.preview); implementation(libs.androidx.compose.material3); implementation(libs.androidx.navigation.compose)

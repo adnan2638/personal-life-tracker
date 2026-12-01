@@ -2,7 +2,6 @@ package com.adnan.personallifetracker.navigation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,37 +100,6 @@ fun TrackRoute(
                 modifier = Modifier.padding(horizontal = AppSpacing.lg),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun GoalsRoute() {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Goals") }) },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(AppSpacing.lg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-            ) {
-                Text(
-                    text = "No goals yet",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "Long-term goals and milestones will appear here once added.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }

@@ -26,6 +26,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalDetailsRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalFormRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRoute
 import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
@@ -136,10 +139,38 @@ fun PersonalLifeTrackerNavHost() {
                 )
             }
             composable(AppDestination.Goals.route) {
-                GoalsRoute()
+                GoalsRoute(
+                    onGoalClick = { navController.navigate("goals/$it") },
+                    onCreate = { navController.navigate(AppDestination.AddGoal.route) },
+                )
             }
             composable(AppDestination.Insights.route) {
                 InsightsRoute()
+            }
+
+            // ── Goals detail/form destinations ───────────────────────────────
+            composable(AppDestination.AddGoal.route) {
+                GoalFormRoute(
+                    goalId = null,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.GoalDetails.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("goalId"))
+                GoalDetailsRoute(
+                    goalId = id,
+                    onEdit = { navController.navigate("goals/$it/edit") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.EditGoal.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("goalId"))
+                GoalFormRoute(
+                    goalId = id,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             // ── Legacy & deep detail/form destinations ───────────────────────

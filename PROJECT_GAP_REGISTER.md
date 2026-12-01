@@ -1,6 +1,6 @@
 # Personal Life Tracker — Project Gap Register
 
-Last updated: 2026-11-30 (after Batch 5)
+Last updated: 2026-12-01 (after Batch 7A)
 
 This register records all known gaps, failing tests, partial implementations, missing edge-case/interaction handling, design inconsistencies, and deferred modules across the repository. Items are never marked `Resolved` without direct verification.
 
@@ -45,8 +45,8 @@ This register records all known gaps, failing tests, partial implementations, mi
 | --- | --- | --- | --- | --- | --- | --- |
 | GAP-013 | Global "+" create sheet on Today and Plan (Blueprint Section 5, Refinement 2) | `navigation/`, `TodayScreen.kt`, `PlanScreen.kt` | Plan has a Task-only FAB; Today has no global create action yet. | Medium | Open | Post-Batch 5 / Shell completion |
 | GAP-014 | Settings & Profile top-bar entry and Settings screen (Blueprint Section 5, Refinement 3 & Section 13) | `navigation/`, future `feature/settings` | No top-bar Settings/Profile icon or Settings screen (Theme override System/Light/Dark, Profile name, Data export/backup, Privacy) is implemented yet. | Medium | Open | Settings batch |
-| GAP-015 | Goals tab (`GoalsRoute`) | `navigation/ShellTabScreens.kt`, future `feature/goals` | Currently an honest empty-state placeholder; goal creation, milestones, and linked progress tracking are not implemented. | High | Open | Goals batch |
-| GAP-016 | Insights tab (`InsightsRoute`) | `navigation/ShellTabScreens.kt`, future `feature/insights` | Currently an honest empty-state placeholder; daily/weekly/monthly reports and task/habit analytics are not implemented. | High | Open | Insights batch (Batch 6+) |
+| GAP-015 | Goals tab (`GoalsRoute`) | `feature/goals` | **Resolved in Batch 7A.** Goals are implemented as a full vertical slice: Room `goal` table (schema v4, migration 3->4), repository, use cases, `GoalsViewModel`, and `GoalsRoute`/`GoalDetailsRoute`/`GoalFormRoute`. Scope delivered: create, edit, details, manual 0-100% progress, explicit completion with confirmation, soft archive, optional target date. Milestones and task/habit linking were explicitly out of scope for 7A and remain unbuilt. | High | **Resolved (static review only)** | Verified by code review; `assembleDebug`/`testDebugUnitTest` NOT executed in the authoring environment (no JDK/Android SDK) |
+| GAP-016 | ~~Insights tab (`InsightsRoute`)~~ | `feature/insights` | **Stale entry corrected on 2026-12-01.** The Insights tab is NOT a placeholder: `InsightsAnalytics`, `InsightsReport`, `ObserveInsightsUseCase`, `InsightsViewModel` and `InsightsScreen` (401 LOC) exist and are wired to `AppDestination.Insights`, with 8 dedicated unit tests. Remaining genuine gaps in this area are narrower: no monthly range, and the selected date is not saved across process death (same class of issue as GAP-008). | Low | **Corrected / Partially Open** | Monthly aggregation + state restoration |
 
 ---
 
@@ -65,6 +65,23 @@ This register records all known gaps, failing tests, partial implementations, mi
 
 ---
 
+## 5b. Newly Registered Gaps (found during the 2026-12-01 repository audit)
+
+These were verified by reading the code during Batch 7A preparation. They are recorded here so they are not silently lost; none of them were fixed in 7A except where noted.
+
+| ID | Gap / Requirement | Affected Screen / Module | Why Incomplete | Priority | Status | Dependency / Intended Phase |
+| --- | --- | --- | --- | --- | --- | --- |
+| GAP-025 | `TaskUseCasesTest.kt:49` passes `Int` literals to `TaskValidation.validateDetails(...)` which takes `Long?` parameters — this line cannot compile as written, so the `testDebugUnitTest` suite cannot currently build | `feature/tasks/domain` (`TaskUseCasesTest`) | Test-only defect; production signature is correct. Needs `21L, 20L` | High | Open | Test-fix / stabilization pass |
+| GAP-026 | `WorkManager` (`work-runtime-ktx` 2.10.0) and `DataStore` are declared dependencies but never used; `androidx.lifecycle:lifecycle-runtime-compose` is declared but unused (`collectAsStateWithLifecycle` appears 0 times, plain `collectAsState()` 12 times) | `app/build.gradle.kts`, all ViewModel-consuming routes | Added ahead of a concrete feature, contrary to the AGENTS.md rule against pre-emptive capability additions. The lifecycle issue is also a real correctness gap (state collection is not lifecycle-aware) | Medium | Open | Dependency hygiene + lifecycle pass |
+| GAP-027 | Legacy `dashboard` route is unreachable: `AppDestination.Dashboard` and its `composable(...)` entry exist, but no `navigate("dashboard")` call exists anywhere. `DashboardScreen.kt` (159 LOC) is dead code and injects two ViewModels directly into a route composable | `feature/dashboard/presentation`, `navigation/` | Superseded by the five-tab shell (`today` is the start destination); never removed | Low | Open | Shell cleanup |
+| GAP-028 | No launcher icon: `AndroidManifest.xml` declares no `android:icon`, and there is no `mipmap/` or `drawable/` resource (only `res/values/`). The app has no adaptive icon and depends on platform defaults | `app/src/main/res`, `AndroidManifest.xml` | Never added | Medium | Open | Release-readiness pass |
+| GAP-029 | `TaskValidation.validateCompletion` is production-dead code: only `TaskUseCasesTest` calls it. The invariant it encodes is enforced ad hoc inside `CompleteTaskUseCase`/`MarkTaskPartialUseCase`/`StartTaskUseCase` instead | `feature/tasks/domain` | Refactor left incomplete | Low | Open | Task domain cleanup |
+| GAP-030 | `gradlew` is committed without the execute bit (`-rw-r--r--`), so `./gradlew` fails until `chmod +x` | repository root | Packaging slip | Low | Open | Repo hygiene |
+| GAP-031 | No Room schema files were ever exported before 7A (`exportSchema = false`, no `schemas/` dir), and there is no migration test. The PROJECT_CONTEXT claim that "migrations 1->2 and 2->3 are explicit and tested" was therefore not backed by any artifact | `core/database`, `app/build.gradle.kts` | Schema export now enabled in **7A** (`exportSchema = true` + `room.schemaLocation`), but the `4.json` file is only produced by a real build — **not yet generated**, and no `MigrationTestHelper` test exists | Medium | Partially addressed in 7A | Next build run + migration-test pass |
+| GAP-032 | `plans/presentation` `PlanScreen` hardcodes `quickTimeSlots` (restates GAP-009) and `TasksRoute.selectedDate` is a declared-but-unused parameter | `feature/plan`, `feature/tasks` | Dead parameter / static slot list | Low | Open | Plan + Task polish |
+
+---
+
 ## 6. Batch Verification Log
 
 - **Batch 0:** Baseline inspected; `assembleDebug` passed; `testDebugUnitTest` ran `37` tests (`36` passed, `1` failed: `GAP-001`).
@@ -73,3 +90,6 @@ This register records all known gaps, failing tests, partial implementations, mi
 - **Batch 3:** `TodayViewModel` & `TodayScreen` integrated with `ObserveDailyScheduleUseCase`, hero task, chronological timeline, compact habits, and `See all` → `Plan` date argument; focused tests + `assembleDebug` passed.
 - **Batch 4:** `PlanCalendar`, `PlanViewModel`, `PlanScreen`, `PlanCalendarTest`, and `TaskFormRoute` date/time prefill implemented; focused tests + `assembleDebug` passed.
 - **Batch 5:** `HabitAnalytics`, `TrackRoute` editorial layout, `HabitsRoute` & `HabitDetailsRoute` Calm Precision redesign, and `HabitAnalyticsTest` implemented; focused tests + `assembleDebug` passed.
+- **Batch 7A (Goals Management):** New `feature/goals` vertical slice — `Goal`/`GoalStatus`/commands, `GoalRepository` + `RoomGoalRepository`, `GoalRules` (progress/completion/reopen/overdue invariants), `GoalAnalytics`, seven use cases, `GoalDao`/`GoalEntity`, `GoalsModule`, `GoalsViewModel`, and `GoalsRoute`/`GoalDetailsRoute`/`GoalFormRoute`. Room bumped to **schema v4** with explicit `Migration(3, 4)` creating the standalone `goal` table plus `index_goal_status`/`index_goal_archivedAt`; `exportSchema` flipped to `true` with `room.schemaLocation = app/schemas`. `GoalUseCasesTest` adds **26** tests (create/edit/progress/clamp/complete/reopen/idempotent-complete/soft-archive/observe-filter/overdue/split/summary) using an in-memory fake, matching the existing test style.
+  - **Verification status — static only.** The authoring environment has no JDK and no Android SDK, and outbound access to `deb.debian.org` is blocked, so no JDK/Android SDK could be installed and Gradle could never resolve `google()` artifacts regardless. `assembleDebug`, `testDebugUnitTest` and KSP schema generation were therefore **NOT executed**. What was checked instead: brace/paren balance on every touched file, full resolution of every `com.adnan.*` import against declarations in the source tree, presence of every referenced Goals type, and column-order/index-name equivalence between the `Migration(3, 4)` DDL and `GoalEntity`. The exported `app/schemas/4.json` does not exist yet and must be produced by the first real build.
+  - **Not verified behaviourally:** Hilt graph validation, Compose compilation, and actual KSP/Room codegen for the new entity.
