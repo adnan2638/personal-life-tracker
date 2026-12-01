@@ -8,7 +8,7 @@ The product is not a generic scorekeeper: analytics must represent actual measur
 
 ## Current project status
 
-Phase 1A (Task foundation), Phase 1B (Task UI), and the Habit vertical slice are complete and verified. The application includes Room-backed tasks, task categories, habits, and habit completion histories, exposed via unidirectional Flows to ViewModels and Compose Material 3 screens. The Dashboard provides a compact overview of today's tasks and habits with direct navigation entry points.
+Phase 1A (Task foundation), Phase 1B (Task UI), the Habit vertical slice, Today/Plan/Track/Insights tabs, Goals Management (Batch 7A), and What's New + Data Safety (Batch 7B) are implemented in source. The application includes Room-backed tasks, task categories, habits, habit completion histories, and goals (Room schema v4), plus DataStore-backed release-note version tracking and offline local JSON backup/restore via Android's Storage Access Framework. Note that Batches 7A and 7B were authored in an environment without a JDK or Android SDK, so Gradle compilation and automated test execution remain pending on a configured machine.
 
 ## Current MVP phase
 
@@ -120,6 +120,10 @@ The application uses Navigation Compose with the following destinations defined 
 - `goals/add`: Goal creation form.
 - `goals/{goalId}`: Goal details — progress slider, complete (with confirmation), archive.
 - `goals/{goalId}/edit`: Goal edit form (descriptive fields only).
+- `insights`: Daily and weekly consistency breakdown derived from recorded tasks and habits.
+- `settings`: Settings index (reachable from the Today header and Track top bar) linking to Data Safety and What's New.
+- `settings/data-safety`: Local Data & Safety screen showing on-device record counts, local-only storage guarantees, manual JSON backup export, and validated atomic restore with confirmation.
+- `settings/whats-new`: Release notes archive for installed and prior app versions.
 
 ## Core business rules and architectural invariants
 
@@ -154,11 +158,14 @@ Feature order, schemas, and system permissions for subsequent phases require exp
 - Phase 1B Tasks list, add/edit form, details screen, category selection/creation, task lifecycle actions, navigation routes, and Dashboard entry point.
 - Habit vertical slice: Room database version 2 (`habit` and `habit_completion`), migration 1->2, repository with reactive completion history mapping (`HabitWithCompletions`), streak calculation, domain use cases (`CreateHabit`, `UpdateHabit`, `ArchiveHabit`, `CompleteHabit`, `UndoHabitCompletion`, `ObserveActiveHabits`), `HabitViewModel`, `HabitsRoute`, `HabitFormRoute`, navigation routes (`habits`, `habits/add`, `habits/{habitId}/edit`), and compact Dashboard summary.
 - Goals vertical slice (Batch 7A): Room `goal` table (schema v4, migration 3->4), `GoalRepository`, domain rules for manual 0-100% progress, explicit completion with confirmation, reopen-on-progress-drop, soft archive preserving all data, optional target date, `GoalsViewModel`, and `GoalsRoute`/`GoalDetailsRoute`/`GoalFormRoute`. Goals are independent of Tasks and Habits; milestones and task linking are not part of this slice.
+- What's New & Data Safety (Batch 7B):
+  - **What's New** (`feature/whatsnew`): `PackageManagerAppVersionProvider` (reads installed `PackageInfo` version with `BuildConfig` fallback), DataStore-backed `DataStoreWhatsNewPreferencesRepository` (`whats_new_last_seen_version`), `AppVersionComparator`, `ReleaseNotesCatalog` (factual release notes for `0.1.0` and `0.2.0`), `EvaluateWhatsNewOnLaunchUseCase` + `DismissWhatsNewUseCase` (silent baseline recording on first install, show-once modal on version upgrade, no repeat after dismissal), `WhatsNewDialog` in `PersonalLifeTrackerNavHost`, and `WhatsNewRoute` (`settings/whats-new`). App version bumped to `0.2.0` (`versionCode = 2`).
+  - **Data Safety** (`feature/settings`): `SettingsRoute` (`settings`, reachable via Settings icon on `Today` and `Track`), `DataSafetyRoute` (`settings/data-safety`) explaining local-only storage (`allowBackup="false"`, zero network/server upload) with live local record counts, manual SAF `.json` backup export (`ExportBackupToDocumentUseCase`), strict zero-dependency JSON parser/encoder (`BackupJsonCodec`), pre-restore format/schema/FK/uniqueness/domain validator (`BackupValidator`), two-step explicit user confirmation (`PrepareBackupRestoreUseCase` -> `ConfirmBackupRestoreUseCase`), and single-transaction atomic Room replacement with automatic rollback on failure (`RoomDataSafetyRepository`).
 - Today vertical slice: Unified daily execution experience with `TodayRoute`, `TodayScreen`, `TodayViewModel`, `ObserveTodayTasksUseCase`, `TodayItem` union model, today's task execution actions (start/complete), active habit execution actions (complete/undo), empty and loading states, navigation route `today`, and Dashboard entry point.
 
 ## Deferred features
 
-Recurring tasks, missed-task scheduling, task notifications; exams, courses, syllabus and study tracking; math practice; ML sessions/timer; fitness and sleep tracking; Salah, Jama'ah, Qur'an, Hadith, and other Islamic activities; digital wellbeing and UsageStatsManager; focus mode/VPN blocking; rewards; penalties; goal milestones and task/habit linking; backup/import; cloud sync.
+Recurring tasks, missed-task scheduling, task notifications; exams, courses, syllabus and study tracking; math practice; ML sessions/timer; fitness and sleep tracking; Salah, Jama'ah, Qur'an, Hadith, and other Islamic activities; digital wellbeing and UsageStatsManager; focus mode/VPN blocking; rewards; penalties; goal milestones and task/habit linking; CSV export, encrypted backup archives, and preferences backup; cloud sync.
 
 ## Known limitations
 
@@ -171,8 +178,10 @@ Task, Habit, and Today domains have comprehensive unit tests:
 - `HabitUseCasesTest`: covers habit creation, blank-name rejection, completions, undo completion, duplicate completion prevention, archive behavior, persisted completion history mapping, and streak calculations.
 - `TodayUseCasesTest`: covers today's task date filtering, empty state, active habit inclusion, task completion state reflection, and habit complete/undo state reflection.
 - `GoalUseCasesTest`: 26 tests covering goal creation and validation, edit semantics, progress updates and clamping, 100%-does-not-auto-complete, explicit completion (`completedAt`), reopen-on-progress-drop, idempotent completion, soft archive preserving data, observation excluding archived goals, overdue rules, display split, and summary aggregation.
+- `WhatsNewUseCasesTest`: 6 tests covering semantic version comparison, build/pre-release suffixes and invalid inputs, first-installation silent baseline recording, upgrade detection and single-show dismissal persistence, subsequent update re-triggering, and downgrade/uncatalogued version handling.
+- `DataSafetyBackupTest`: 7 tests covering full JSON round-trip across all 5 Room tables (including escaped characters and soft-archived rows), format ID / backup version / Room schema version validation, foreign-key and case-insensitive active category uniqueness validation, task/goal domain invariant checks, malformed JSON rejection, non-destructive `PrepareBackupRestoreUseCase` staging prior to confirmation, and atomic rollback preservation on restore failure.
 
-**Verification caveat (Batch 7A):** the Goals slice was authored in an environment without a JDK or Android SDK, so `testDebugUnitTest` and `assembleDebug` have **not** been executed against this batch. Earlier batches' claims above are historical records of runs made on the development machine. See `PROJECT_GAP_REGISTER.md` GAP-025 for a test-compilation defect that must be fixed before the suite can build.
+**Verification caveat (Batches 7A & 7B):** both batches were authored in an environment without a JDK or Android SDK, so `testDebugUnitTest` and `assembleDebug` have **not** been executed against them. Earlier batches' claims above are historical records of runs made on the development machine. See `PROJECT_GAP_REGISTER.md` GAP-025 (and GAP-001) for pre-existing test issues that must be fixed in a stabilization pass before the full unit-test suite can pass cleanly.
 
 ## Git workflow
 

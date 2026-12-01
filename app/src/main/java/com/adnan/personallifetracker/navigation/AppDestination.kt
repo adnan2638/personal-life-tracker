@@ -35,4 +35,9 @@ sealed interface AppDestination {
     data object AddHabit : AppDestination { override val route = "habits/add" }
     data object HabitDetails : AppDestination { override val route = "habits/{habitId}" }
     data object EditHabit : AppDestination { override val route = "habits/{habitId}/edit" }
+
+    // Settings, Data Safety & What's New destinations
+    data object Settings : AppDestination { override val route = "settings" }
+    data object DataSafety : AppDestination { override val route = "settings/data-safety" }
+    data object WhatsNew : AppDestination { override val route = "settings/whats-new" }
 }

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TrackRoute(
     onOpenHabits: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     habitViewModel: HabitViewModel = hiltViewModel(),
 ) {
     val habitState by habitViewModel.state.collectAsState()
@@ -50,7 +53,19 @@ fun TrackRoute(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Track") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Track") },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Settings",
+                        )
+                    }
+                },
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier

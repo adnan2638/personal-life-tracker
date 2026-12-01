@@ -19,11 +19,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -72,6 +74,7 @@ fun TodayRoute(
     onTask: (String) -> Unit,
     onHabit: (String) -> Unit,
     onSeeAll: (String) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -93,6 +96,14 @@ fun TodayRoute(
                     navigationIcon = {
                         TextButton(onClick = onBack) { Text("Back") }
                     },
+                    actions = {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings",
+                            )
+                        }
+                    },
                 )
             }
         },
@@ -106,6 +117,7 @@ fun TodayRoute(
             onTaskClick = onTask,
             onHabitClick = onHabit,
             onSeeAll = onSeeAll,
+            onOpenSettings = if (onBack == null) onOpenSettings else null,
             onStartTask = viewModel::startTask,
             onCompleteTask = viewModel::completeTask,
             onCompleteHabit = viewModel::completeHabit,
@@ -121,6 +133,7 @@ fun TodayScreen(
     onTaskClick: (String) -> Unit = {},
     onHabitClick: (String) -> Unit = {},
     onSeeAll: (String) -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
     onStartTask: (String) -> Unit = {},
     onCompleteTask: (String) -> Unit = {},
     onCompleteHabit: (String) -> Unit = {},
@@ -154,6 +167,7 @@ fun TodayScreen(
                 greeting = greeting,
                 formattedDate = formattedDate,
                 summary = state.summary,
+                onOpenSettings = onOpenSettings,
             )
             Spacer(Modifier.height(AppSpacing.lg))
         }
@@ -262,55 +276,84 @@ private fun TodayHeader(
     greeting: String,
     formattedDate: String,
     summary: DailyScheduleSummary,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val percent = (summary.completionFraction * 100f).roundToInt()
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-        ) {
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = formattedDate,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (onOpenSettings != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formattedDate,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier.size(68.dp),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
             ) {
-                CircularProgressIndicator(
-                    progress = { summary.completionFraction },
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeWidth = 6.dp,
-                )
                 Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = greeting,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                if (onOpenSettings == null) {
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            ) {
+                Box(
+                    modifier = Modifier.size(68.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        progress = { summary.completionFraction },
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeWidth = 6.dp,
+                    )
+                    Text(
+                        text = "$percent%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = "${summary.completedItems} / ${summary.totalItems} done",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = "${summary.completedItems} / ${summary.totalItems} done",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

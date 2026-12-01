@@ -13,6 +13,18 @@ interface HabitDao {
     @Query("SELECT * FROM habit WHERE archivedAt IS NULL ORDER BY createdAt DESC")
     fun observeActive(): Flow<List<HabitEntity>>
 
+    @Query("SELECT * FROM habit ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllHabitsForBackup(): List<HabitEntity>
+
+    @Query("SELECT * FROM habit_completion ORDER BY habitId ASC, date ASC")
+    suspend fun getAllCompletionsForBackup(): List<HabitCompletionEntity>
+
+    @Query("SELECT COUNT(*) FROM habit")
+    suspend fun countAllHabits(): Int
+
+    @Query("SELECT COUNT(*) FROM habit_completion")
+    suspend fun countAllCompletions(): Int
+
     @Transaction
     @Query("SELECT * FROM habit WHERE archivedAt IS NULL ORDER BY createdAt DESC")
     fun observeActiveWithCompletions(): Flow<List<HabitWithCompletions>>
@@ -26,6 +38,12 @@ interface HabitDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(habit: HabitEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllHabits(habits: List<HabitEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllCompletions(completions: List<HabitCompletionEntity>)
 
     @Update
     suspend fun update(habit: HabitEntity)
@@ -41,5 +59,11 @@ interface HabitDao {
 
     @Query("DELETE FROM habit_completion WHERE habitId = :id AND date = :date")
     suspend fun undo(id: String, date: String): Int
+
+    @Query("DELETE FROM habit_completion")
+    suspend fun deleteAllCompletions()
+
+    @Query("DELETE FROM habit")
+    suspend fun deleteAllHabits()
 }
 
