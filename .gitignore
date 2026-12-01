@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 **/build
+
+# Local caches
+.gradle-user-home/
+.kotlin/
+/tmp/

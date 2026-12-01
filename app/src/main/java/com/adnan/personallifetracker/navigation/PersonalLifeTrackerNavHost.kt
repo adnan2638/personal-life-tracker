@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRoute
+import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
 import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
