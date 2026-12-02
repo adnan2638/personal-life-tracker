@@ -67,18 +67,24 @@ class GoalUseCasesTest {
     }
 
     @Test
-    fun create_rejects_blank_title() = assertIllegalArgument {
-        CreateGoal(repository)(CreateGoalCommand(title = "   "))
+    fun create_rejects_blank_title() = runTest {
+        assertIllegalArgument {
+            CreateGoal(repository)(CreateGoalCommand(title = "   "))
+        }
     }
 
     @Test
-    fun create_rejects_progress_outside_range() = assertIllegalArgument {
-        CreateGoal(repository)(CreateGoalCommand(title = "Valid", progress = 101))
+    fun create_rejects_progress_outside_range() = runTest {
+        assertIllegalArgument {
+            CreateGoal(repository)(CreateGoalCommand(title = "Valid", progress = 101))
+        }
     }
 
     @Test
-    fun create_rejects_invalid_target_date() = assertIllegalArgument {
-        CreateGoal(repository)(CreateGoalCommand(title = "Valid", targetDate = "14/03/2027"))
+    fun create_rejects_invalid_target_date() = runTest {
+        assertIllegalArgument {
+            CreateGoal(repository)(CreateGoalCommand(title = "Valid", targetDate = "14/03/2027"))
+        }
     }
 
     @Test
@@ -134,8 +140,10 @@ class GoalUseCasesTest {
     }
 
     @Test
-    fun edit_rejects_missing_goal() = assertIllegalArgument {
-        UpdateGoal(repository)(UpdateGoalCommand(id = "missing", title = "Nope"))
+    fun edit_rejects_missing_goal() = runTest {
+        assertIllegalArgument {
+            UpdateGoal(repository)(UpdateGoalCommand(id = "missing", title = "Nope"))
+        }
     }
 
     @Test
