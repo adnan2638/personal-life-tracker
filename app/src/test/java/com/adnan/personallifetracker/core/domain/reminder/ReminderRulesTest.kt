@@ -14,6 +14,7 @@ import com.adnan.personallifetracker.feature.reminders.domain.SetReminderEnabled
 import com.adnan.personallifetracker.feature.reminders.domain.SetReminderUseCase
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -34,6 +35,10 @@ private val ZONE: ZoneId = ZoneId.of("Asia/Dhaka")
 
 private fun atIso(iso: String): Long =
     ZonedDateTime.ofInstant(Instant.parse(iso), ZONE).toInstant().toEpochMilli()
+
+/** Device-local wall clock in [ZONE], which is what the reminder UI actually stores. */
+private fun atLocal(local: String): Long =
+    ZonedDateTime.of(LocalDateTime.parse(local), ZONE).toInstant().toEpochMilli()
 
 private class FakeReminderRepository : ReminderRepository {
     val rows = MutableStateFlow<Map<String, Reminder>>(emptyMap())
@@ -148,15 +153,15 @@ class ReminderRulesTest {
 
     @Test
     fun reminder_id_is_derived_per_target_and_unique_per_type() {
-        assertEquals("task-1", Reminder.idFor(ReminderTargetType.TASK, "1").substringAfter(':'))
+        assertEquals("task:1", Reminder.idFor(ReminderTargetType.TASK, "1"))
         assertTrue(Reminder.idFor(ReminderTargetType.TASK, "1") != Reminder.idFor(ReminderTargetType.HABIT, "1"))
     }
 
     @Test
     fun one_time_reminder_returns_future_instant_only() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val before = atIso("2026-12-01T08:00:00Z")
-        val after = atIso("2026-12-01T10:00:00Z")
+        val before = atLocal("2026-12-01T08:00:00")
+        val after = atLocal("2026-12-01T10:00:00")
 
         assertNotNull(ReminderRules.nextTriggerAt(r, before, ZONE))
         assertNull(ReminderRules.nextTriggerAt(r, after, ZONE))
@@ -210,7 +215,7 @@ class ReminderRulesTest {
     @Test
     fun delivery_before_the_scheduled_instant_is_rejected() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        assertFalse(ReminderRules.shouldDeliver(r, atIso("2026-12-01T08:00:00Z"), ZONE))
+        assertFalse(ReminderRules.shouldDeliver(r, atLocal("2026-12-01T08:00:00"), ZONE))
     }
 
     @Test
