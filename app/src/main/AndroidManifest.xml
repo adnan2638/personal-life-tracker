@@ -22,7 +22,12 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
-    <application android:name=".PersonalLifeTrackerApplication" android:allowBackup="false" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.PersonalLifeTracker">
+    <!--
+      GAP-028: themed adaptive launcher icon (cream completion-ring/check on brand teal).
+      minSdk is 26, so the API 26+ mipmap-anydpi-v26 adaptive resource is the only
+      configuration required; roundIcon reuses the same artwork for circular launchers.
+    -->
+    <application android:name=".PersonalLifeTrackerApplication" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.PersonalLifeTracker">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

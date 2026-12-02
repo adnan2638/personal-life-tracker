@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,7 +91,17 @@ fun HabitsRoute(
     viewModel: HabitViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val todayDate = LocalDate.now()
+
+    // GAP-003: surface repository/validation failures (e.g. Complete/Undo toggles) as a
+    // snackbar instead of dropping them silently, mirroring the GoalsRoute pattern.
+    LaunchedEffect(state.error) {
+        state.error?.let { err ->
+            snackbarHostState.showSnackbar(err)
+            viewModel.clearError()
+        }
+    }
     val summary = remember(state.habits, todayDate) {
         HabitAnalytics.weeklyConsistency(state.habits, todayDate)
     }
@@ -118,6 +131,7 @@ fun HabitsRoute(
                 Icon(Icons.Default.Add, contentDescription = "Add habit")
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         when {
             state.isLoading -> {
@@ -427,6 +441,17 @@ fun HabitDetailsRoute(
     val todayDate = LocalDate.now()
     val semanticColors = LocalSemanticColors.current
     val reminderUi by reminderViewModel.status.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showArchiveDialog by remember { mutableStateOf(false) }
+
+    // GAP-003: surface repository/validation failures (Complete, Undo, Archive) as a snackbar
+    // instead of dropping them silently, mirroring the GoalsRoute pattern.
+    LaunchedEffect(state.error) {
+        state.error?.let { err ->
+            snackbarHostState.showSnackbar(err)
+            viewModel.clearError()
+        }
+    }
     LaunchedEffect(habitId, habit?.updatedAt, habit?.archivedAt) {
         if (habit != null) {
             reminderViewModel.loadDraft(
@@ -457,6 +482,7 @@ fun HabitDetailsRoute(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         if (habit == null) {
             Box(
@@ -681,7 +707,7 @@ fun HabitDetailsRoute(
                             Text("Edit")
                         }
                         TextButton(
-                            onClick = { viewModel.archive(habit.id, onBack) },
+                            onClick = { showArchiveDialog = true },
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("Archive", color = MaterialTheme.colorScheme.error)
@@ -690,6 +716,27 @@ fun HabitDetailsRoute(
                 }
             }
         }
+    }
+
+    // GAP-004: archiving hides the habit and pops the screen, so it now requires an explicit
+    // confirmation step instead of firing on the first tap.
+    if (showArchiveDialog && habit != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveDialog = false },
+            title = { Text("Archive habit?") },
+            text = {
+                Text("“${habit.name}” will be hidden from your active habits. Its completions, streak and history are kept.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showArchiveDialog = false
+                    viewModel.archive(habit.id, onBack)
+                }) { Text("Archive") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveDialog = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -704,6 +751,7 @@ fun HabitFormRoute(
 ) {
     val state by viewModel.state.collectAsState()
     val existing = state.habits.firstOrNull { it.id == habitId }
+    var showArchiveDialog by remember { mutableStateOf(false) }
 
     var name by remember(existing) { mutableStateOf(existing?.name.orEmpty()) }
     var notes by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }
@@ -895,9 +943,7 @@ fun HabitFormRoute(
             if (habitId != null) {
                 item {
                     OutlinedButton(
-                        onClick = {
-                            viewModel.archive(habitId, onDone)
-                        },
+                        onClick = { showArchiveDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Archive habit", color = MaterialTheme.colorScheme.error)
@@ -905,6 +951,27 @@ fun HabitFormRoute(
                 }
             }
         }
+    }
+
+    // GAP-004: confirm before hiding an existing habit from the edit form, mirroring the
+    // confirmation used in HabitDetailsRoute and the goals feature.
+    if (showArchiveDialog && habitId != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveDialog = false },
+            title = { Text("Archive habit?") },
+            text = {
+                Text("“${existing?.name ?: "This habit"}” will be hidden from your active habits. Its completions, streak and history are kept.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showArchiveDialog = false
+                    viewModel.archive(habitId, onDone)
+                }) { Text("Archive") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveDialog = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
