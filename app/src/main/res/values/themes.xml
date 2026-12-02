@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PersonalLifeTracker" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <!--
+      GAP-012: themed edge-to-edge system bars (light mode).
+
+      The activity draws content behind the system bars (MainActivity.applyThemedEdgeToEdge)
+      and both bars are painted with the locked app background token: #FAF8F4 in light mode,
+      #121413 at night (see values-night). Dark status-bar icons keep contrast on the light
+      background; at runtime the insets controller flips icon appearance per night mode.
+      The window background uses the same token so the cold-start frame matches the theme.
+    -->
+    <style name="Theme.PersonalLifeTracker" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/app_background</item>
+    </style>
 </resources>

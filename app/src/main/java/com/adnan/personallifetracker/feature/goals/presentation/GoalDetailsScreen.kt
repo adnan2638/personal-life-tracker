@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +45,7 @@ import com.adnan.personallifetracker.feature.goals.domain.model.Goal
 import com.adnan.personallifetracker.feature.goals.domain.model.GoalStatus
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Goal details: read the record, update progress, complete (with confirmation) or archive.
@@ -58,9 +62,20 @@ fun GoalDetailsRoute(
     viewModel: GoalsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var goal by remember { mutableStateOf<Goal?>(null) }
     var showCompleteDialog by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
+
+    // GAP-033: surface repository/validation failures (progress, complete, archive) as a
+    // snackbar, matching GoalsRoute and GoalFormRoute.
+    LaunchedEffect(state.error) {
+        state.error?.let { err ->
+            snackbarHostState.showSnackbar(err)
+            viewModel.clearError()
+        }
+    }
 
     // Reload the record whenever the observable goal lists change, so the details view
     // reflects progress/completion updates without owning a second copy of the state.
@@ -95,6 +110,7 @@ fun GoalDetailsRoute(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         when {
             current == null -> Box(
@@ -111,9 +127,19 @@ fun GoalDetailsRoute(
                     .fillMaxSize()
                     .padding(padding),
                 onProgressCommit = { progress ->
+                    val wasCompleted = current.status == GoalStatus.COMPLETED
                     viewModel.setProgress(current.id, progress)
-                    if (progress >= GoalRules.MAX_PROGRESS && current.status == GoalStatus.ACTIVE) {
-                        showCompleteDialog = true
+                    when {
+                        // Reaching 100 on an active goal never completes it by itself — ask first.
+                        progress >= GoalRules.MAX_PROGRESS && current.status == GoalStatus.ACTIVE -> {
+                            showCompleteDialog = true
+                        }
+                        // GAP-033: dropping a completed goal below 100 reopens it in the domain
+                        // (GoalRules.applyProgress clears COMPLETED + completedAt); confirm the
+                        // transition with a snackbar so the state change is never silent.
+                        wasCompleted && progress < GoalRules.MAX_PROGRESS -> scope.launch {
+                            snackbarHostState.showSnackbar("Goal reopened — it moved back to Active.")
+                        }
                     }
                 },
                 onComplete = { showCompleteDialog = true },
@@ -170,7 +196,9 @@ private fun GoalDetailsContent(
     // Slider holds a local value while dragging; it resets to the stored value on reload.
     var sliderValue by remember(goal.id, goal.progress) { mutableStateOf(goal.progress.toFloat()) }
     val overdue = GoalRules.isOverdue(goal, LocalDate.now())
-    val editable = goal.status == GoalStatus.ACTIVE
+    // GAP-033: a COMPLETED goal keeps its slider unlocked so dragging below 100% is the explicit
+    // reopen control; only archived goals stay locked.
+    val editable = goal.status != GoalStatus.ARCHIVED
 
     Column(
         modifier = modifier
@@ -242,10 +270,10 @@ private fun GoalDetailsContent(
                 enabled = editable,
             )
             Text(
-                text = if (editable) {
-                    "Drag to update. Completion is confirmed separately."
-                } else {
-                    "Progress is locked for ${goal.status.name.lowercase()} goals."
+                text = when (goal.status) {
+                    GoalStatus.ACTIVE -> "Drag to update. Completion is confirmed separately."
+                    GoalStatus.COMPLETED -> "Lower the progress below 100% to reopen this goal."
+                    GoalStatus.ARCHIVED -> "Progress is locked for archived goals."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
