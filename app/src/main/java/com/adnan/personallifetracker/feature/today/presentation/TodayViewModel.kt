@@ -1,0 +1,133 @@
+package com.adnan.personallifetracker.feature.today.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.adnan.personallifetracker.core.domain.schedule.DailyScheduleSummary
+import com.adnan.personallifetracker.core.domain.schedule.DerivedItemState
+import com.adnan.personallifetracker.core.domain.schedule.ObserveDailyScheduleUseCase
+import com.adnan.personallifetracker.core.domain.schedule.ScheduleItemKind
+import com.adnan.personallifetracker.feature.habits.domain.CompleteHabit
+import com.adnan.personallifetracker.feature.habits.domain.Habit
+import com.adnan.personallifetracker.feature.habits.domain.HabitRepository
+import com.adnan.personallifetracker.feature.habits.domain.ObserveActiveHabits
+import com.adnan.personallifetracker.feature.habits.domain.UndoHabitCompletion
+import com.adnan.personallifetracker.feature.tasks.domain.model.Task
+import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
+import com.adnan.personallifetracker.feature.tasks.domain.repository.TaskRepository
+import com.adnan.personallifetracker.feature.tasks.domain.usecase.CompleteTaskUseCase
+import com.adnan.personallifetracker.feature.tasks.domain.usecase.StartTaskUseCase
+import com.adnan.personallifetracker.feature.today.domain.ObserveTodayTasksUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * Immutable UI state for the Today screen.
+ */
+data class TodayUiState(
+    val date: String = LocalDate.now().toString(),
+    val summary: DailyScheduleSummary = DailyScheduleSummary(
+        date = LocalDate.now().toString(),
+        totalTasks = 0,
+        completedTasks = 0,
+        partialTasks = 0,
+        overdueTasks = 0,
+        dueSoonTasks = 0,
+        totalHabits = 0,
+        completedHabits = 0,
+        totalItems = 0,
+        completedItems = 0,
+        completionFraction = 0f,
+    ),
+    val heroTask: Task? = null,
+    val heroDerivedState: DerivedItemState? = null,
+    val todayTasks: List<Task> = emptyList(),
+    val taskDerivedStates: Map<String, DerivedItemState> = emptyMap(),
+    val activeHabits: List<Habit> = emptyList(),
+    val isLoading: Boolean = true,
+    val error: String? = null,
+)
+
+@HiltViewModel
+class TodayViewModel @Inject constructor(
+    taskRepository: TaskRepository,
+    habitRepository: HabitRepository,
+) : ViewModel() {
+
+    private val observeDailySchedule = ObserveDailyScheduleUseCase(taskRepository, habitRepository)
+    private val observeTodayTasks = ObserveTodayTasksUseCase(taskRepository)
+    private val observeActiveHabits = ObserveActiveHabits(habitRepository)
+    private val startTask = StartTaskUseCase(taskRepository)
+    private val completeTask = CompleteTaskUseCase(taskRepository)
+    private val completeHabit = CompleteHabit(habitRepository)
+    private val undoHabitCompletion = UndoHabitCompletion(habitRepository)
+
+    private val _error = MutableStateFlow<String?>(null)
+
+    val state: StateFlow<TodayUiState> = combine(
+        observeDailySchedule(),
+        observeTodayTasks(),
+        observeActiveHabits(),
+        _error,
+    ) { snapshot, tasks, habits, error ->
+        val sortedTasks = tasks.sortedWith(
+            compareBy<Task, Long?>(nullsLast()) { it.startAt ?: it.deadlineAt }
+                .then(compareByDescending { it.priority })
+                .thenBy { it.title },
+        )
+        val sortedHabits = habits.sortedWith(
+            compareBy<Habit, String?>(nullsLast()) { it.expectedTime }
+                .thenBy { it.name },
+        )
+
+        val derivedByTaskId = snapshot.items
+            .filter { it.kind == ScheduleItemKind.TASK }
+            .associate { it.id to it.derivedState }
+
+        val nextHeroTask = sortedTasks.firstOrNull {
+            it.status != TaskStatus.COMPLETED && it.status != TaskStatus.MISSED
+        }
+
+        TodayUiState(
+            date = snapshot.date,
+            summary = snapshot.summary,
+            heroTask = nextHeroTask,
+            heroDerivedState = nextHeroTask?.let { derivedByTaskId[it.id] },
+            todayTasks = sortedTasks,
+            taskDerivedStates = derivedByTaskId,
+            activeHabits = sortedHabits,
+            isLoading = false,
+            error = error,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TodayUiState(),
+    )
+
+    fun startTask(id: String) = action { startTask.invoke(id) }
+
+    fun completeTask(id: String) = action { completeTask.invoke(id) }
+
+    fun completeHabit(id: String) = action {
+        completeHabit.invoke(id, LocalDate.now().toString())
+    }
+
+    fun undoHabit(id: String) = action {
+        undoHabitCompletion.invoke(id, LocalDate.now().toString())
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    private fun action(block: suspend () -> Unit) = viewModelScope.launch {
+        runCatching { block() }.onFailure { _error.value = it.message }
+    }
+}

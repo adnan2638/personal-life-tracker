@@ -2,6 +2,7 @@ package com.adnan.personallifetracker.feature.habits.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.adnan.personallifetracker.feature.reminders.data.LegacyHabitReminderBridge
 import com.adnan.personallifetracker.feature.habits.domain.ArchiveHabit
 import com.adnan.personallifetracker.feature.habits.domain.CompleteHabit
 import com.adnan.personallifetracker.feature.habits.domain.CreateHabit
@@ -30,6 +31,7 @@ data class HabitUiState(
 @HiltViewModel
 class HabitViewModel @Inject constructor(
     habitRepository: HabitRepository,
+    private val legacyReminderBridge: LegacyHabitReminderBridge,
 ) : ViewModel() {
     private val createHabit = CreateHabit(habitRepository)
     private val updateHabit = UpdateHabit(habitRepository)
@@ -50,10 +52,37 @@ class HabitViewModel @Inject constructor(
         initialValue = HabitUiState(),
     )
 
+    /**
+     * Creates a habit and exposes its generated id, so the form can attach a reminder to the new
+     * target (a reminder requires a stable habit id).
+     */
+    fun create(command: CreateHabitCommand, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val habit = createHabit(command)
+                legacyReminderBridge.syncHabitReminder(
+                    habitId = habit.id,
+                    reminderEnabled = habit.reminderEnabled,
+                    expectedTime = habit.expectedTime,
+                    habitCreatedAt = habit.createdAt,
+                )
+                onCreated(habit.id)
+            }.onFailure { _error.value = it.message }
+        }
+    }
+
     fun create(command: CreateHabitCommand, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
             runCatching {
-                createHabit(command)
+                val habit = createHabit(command)
+                // Keeps the pre-Batch-8 habit toggle honest: it now produces a real daily reminder
+                // instead of being an inert persisted flag.
+                legacyReminderBridge.syncHabitReminder(
+                    habitId = habit.id,
+                    reminderEnabled = habit.reminderEnabled,
+                    expectedTime = habit.expectedTime,
+                    habitCreatedAt = habit.createdAt,
+                )
             }.onSuccess {
                 _error.value = null
                 onDone?.invoke()
@@ -70,8 +99,21 @@ class HabitViewModel @Inject constructor(
         targetPerWeek: Int = 7,
         expectedTime: String? = null,
         reminderEnabled: Boolean = false,
+        onCreated: ((String) -> Unit)? = null,
         onDone: (() -> Unit)? = null,
-    ) = create(
+    ) = if (onCreated != null) {
+        create(
+            CreateHabitCommand(
+                name = name,
+                notes = notes,
+                frequency = frequency,
+                targetPerWeek = targetPerWeek,
+                expectedTime = expectedTime,
+                reminderEnabled = reminderEnabled,
+            ),
+            onCreated,
+        )
+    } else create(
         CreateHabitCommand(
             name = name,
             notes = notes,
@@ -86,7 +128,13 @@ class HabitViewModel @Inject constructor(
     fun update(command: UpdateHabitCommand, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
             runCatching {
-                updateHabit(command)
+                val habit = updateHabit(command)
+                legacyReminderBridge.syncHabitReminder(
+                    habitId = habit.id,
+                    reminderEnabled = habit.reminderEnabled,
+                    expectedTime = habit.expectedTime,
+                    habitCreatedAt = habit.createdAt,
+                )
             }.onSuccess {
                 _error.value = null
                 onDone?.invoke()

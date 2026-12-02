@@ -11,6 +11,9 @@ sealed interface AppDestination {
     }
     data object Track : AppDestination { override val route = "track" }
     data object Goals : AppDestination { override val route = "goals" }
+    data object AddGoal : AppDestination { override val route = "goals/add" }
+    data object GoalDetails : AppDestination { override val route = "goals/{goalId}" }
+    data object EditGoal : AppDestination { override val route = "goals/{goalId}/edit" }
     data object Insights : AppDestination { override val route = "insights" }
 
     // Legacy & detail/form destinations
@@ -32,4 +35,10 @@ sealed interface AppDestination {
     data object AddHabit : AppDestination { override val route = "habits/add" }
     data object HabitDetails : AppDestination { override val route = "habits/{habitId}" }
     data object EditHabit : AppDestination { override val route = "habits/{habitId}/edit" }
+
+    // Settings, Data Safety & What's New destinations
+    data object Settings : AppDestination { override val route = "settings" }
+    data object DataSafety : AppDestination { override val route = "settings/data-safety" }
+    data object WhatsNew : AppDestination { override val route = "settings/whats-new" }
+    data object Reminders : AppDestination { override val route = "settings/reminders" }
 }

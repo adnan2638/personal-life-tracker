@@ -30,8 +30,12 @@ class TasksViewModel @Inject constructor(taskRepository: TaskRepository, categor
     ) { tasks: List<Task>, categories: List<TaskCategory>, error: String? ->
         TasksUiState(tasks, categories, false, error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
-    fun save(command: CreateTaskCommand, onDone: () -> Unit) = run { viewModelScope.launch { runCatching { createTask(command) }.onSuccess { onDone() }.onFailure { _error.value = it.message } } }
-    fun update(command: UpdateTaskCommand, onDone: () -> Unit) = run { viewModelScope.launch { runCatching { updateTask(command) }.onSuccess { onDone() }.onFailure { _error.value = it.message } } }
+    /**
+     * Creates a task and reports its generated id, so the form can persist a reminder against the
+     * newly created target id (the reminder requires a stable task id).
+     */
+    fun save(command: CreateTaskCommand, onSaved: (String) -> Unit = {}) = run { viewModelScope.launch { runCatching { createTask(command) }.onSuccess { onSaved(it.id) }.onFailure { _error.value = it.message } } }
+    fun update(command: UpdateTaskCommand, onSaved: (String) -> Unit = {}) = run { viewModelScope.launch { runCatching { updateTask(command) }.onSuccess { onSaved(it.id) }.onFailure { _error.value = it.message } } }
     fun createCategory(name: String) = viewModelScope.launch { runCatching { createTaskCategory(name) }.onFailure { _error.value = it.message } }
     fun start(id: String) = action { startTask(id) }; fun complete(id: String) = action { completeTask(id) }; fun partial(id: String) = action { partialTask(id) }; fun archive(id: String, onDone: () -> Unit) = viewModelScope.launch { runCatching { archiveTask(id) }.onSuccess { onDone() }.onFailure { _error.value = it.message } }
     private fun action(block: suspend () -> Unit) = viewModelScope.launch { runCatching { block() }.onFailure { _error.value = it.message } }
