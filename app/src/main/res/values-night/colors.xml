@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GAP-012: dark-mode background token (Color.kt DarkBackground). -->
+    <color name="app_background">#121413</color>
+</resources>

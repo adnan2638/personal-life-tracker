@@ -14,9 +14,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -26,14 +29,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalDetailsRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalFormRoute
+import com.adnan.personallifetracker.feature.goals.presentation.GoalsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRoute
+import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
 import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
+import com.adnan.personallifetracker.feature.reminders.presentation.ReminderCenterRoute
+import com.adnan.personallifetracker.feature.settings.presentation.DataSafetyRoute
+import com.adnan.personallifetracker.feature.settings.presentation.SettingsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskDetailsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskFormRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TasksRoute
 import com.adnan.personallifetracker.feature.today.presentation.TodayRoute
+import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewDialog
+import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewRoute
+import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewViewModel
 
 private enum class TopLevelTab(
     val destination: AppDestination,
@@ -50,11 +63,37 @@ private enum class TopLevelTab(
 private val topLevelRoutes = TopLevelTab.entries.map { it.destination.route }.toSet()
 
 @Composable
-fun PersonalLifeTrackerNavHost() {
+fun PersonalLifeTrackerNavHost(
+    whatsNewViewModel: WhatsNewViewModel = hiltViewModel(),
+    /** Route requested by a reminder notification tap (consumed once). */
+    externalDeepLinkRoute: String? = null,
+    onExternalDeepLinkHandled: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val showBottomBar = currentDestination?.route in topLevelRoutes
+    val whatsNewState by whatsNewViewModel.state.collectAsState()
+
+    // A reminder notification tap opens the owning Task or Habit. Routes are validated against
+    // the destination list so a malformed intent extra can never crash navigation.
+    LaunchedEffect(externalDeepLinkRoute) {
+        val route = externalDeepLinkRoute?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        val isKnown = route == AppDestination.Reminders.route ||
+            route.startsWith("tasks/") ||
+            route.startsWith("habits/")
+        if (isKnown) {
+            runCatching { navController.navigate(route) { launchSingleTop = true } }
+        }
+        onExternalDeepLinkHandled()
+    }
+
+    whatsNewState.releaseToShow?.let { releaseNote ->
+        WhatsNewDialog(
+            releaseNote = releaseNote,
+            onDismiss = whatsNewViewModel::dismiss,
+        )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -108,6 +147,11 @@ fun PersonalLifeTrackerNavHost() {
                             launchSingleTop = true
                         }
                     },
+                    onOpenSettings = {
+                        navController.navigate(AppDestination.Settings.route) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(
@@ -132,13 +176,46 @@ fun PersonalLifeTrackerNavHost() {
             composable(AppDestination.Track.route) {
                 TrackRoute(
                     onOpenHabits = { navController.navigate(AppDestination.Habits.route) },
+                    onOpenSettings = {
+                        navController.navigate(AppDestination.Settings.route) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(AppDestination.Goals.route) {
-                GoalsRoute()
+                GoalsRoute(
+                    onGoalClick = { navController.navigate("goals/$it") },
+                    onCreate = { navController.navigate(AppDestination.AddGoal.route) },
+                )
             }
             composable(AppDestination.Insights.route) {
                 InsightsRoute()
+            }
+
+            // ── Goals detail/form destinations ───────────────────────────────
+            composable(AppDestination.AddGoal.route) {
+                GoalFormRoute(
+                    goalId = null,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.GoalDetails.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("goalId"))
+                GoalDetailsRoute(
+                    goalId = id,
+                    onEdit = { navController.navigate("goals/$it/edit") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.EditGoal.route) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("goalId"))
+                GoalFormRoute(
+                    goalId = id,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             // ── Legacy & deep detail/form destinations ───────────────────────
@@ -225,6 +302,45 @@ fun PersonalLifeTrackerNavHost() {
                     habitId = id,
                     onDone = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
+                )
+            }
+
+            // ── Settings, Data Safety & What's New destinations ──────────────
+            composable(AppDestination.Settings.route) {
+                SettingsRoute(
+                    onOpenDataSafety = {
+                        navController.navigate(AppDestination.DataSafety.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenWhatsNew = {
+                        navController.navigate(AppDestination.WhatsNew.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenReminders = {
+                        navController.navigate(AppDestination.Reminders.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.DataSafety.route) {
+                DataSafetyRoute(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.WhatsNew.route) {
+                WhatsNewRoute(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.Reminders.route) {
+                ReminderCenterRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenTask = { taskId -> navController.navigate("tasks/$taskId") },
+                    onOpenHabit = { habitId -> navController.navigate("habits/$habitId") },
                 )
             }
         }

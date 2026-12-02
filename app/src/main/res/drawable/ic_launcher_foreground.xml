@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GAP-028 launcher icon foreground layer: the app's core completion-circle motif — a ring
+  with a check — in the locked cream token (#FAF8F4) on the 108x108dp adaptive-icon canvas.
+  All artwork stays inside the inner 66x66dp safe zone (ring outer radius 27dp, centered at
+  54,54) so any launcher mask shape keeps the full glyph. The ring is drawn as two
+  concentric circles filled with the even-odd rule; the check is a round-capped stroke.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FAF8F4"
+        android:fillType="evenOdd"
+        android:pathData="M27,54 a27,27 0 1,0 54,0 a27,27 0 1,0 -54,0 Z M33,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,54.5 L50.5,62 L65.5,46"
+        android:strokeColor="#FAF8F4"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

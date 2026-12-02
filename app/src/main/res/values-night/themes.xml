@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      GAP-012: night variant of the app theme. Same edge-to-edge system-bar treatment, with
+      @color/app_background resolving to DarkBackground (#121413) and light status-bar icons
+      declared for the dark window.
+    -->
+    <style name="Theme.PersonalLifeTracker" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/app_background</item>
+    </style>
+</resources>

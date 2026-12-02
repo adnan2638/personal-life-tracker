@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      GAP-012: the locked background tokens mirrored from core/designsystem/theme/Color.kt
+      (LightBackground / DarkBackground) as platform resources, so the window background and
+      the system bars painted by MainActivity always match the Compose theme. The night
+      variant in values-night/colors.xml swaps this to DarkBackground (#121413).
+    -->
+    <color name="app_background">#FAF8F4</color>
+</resources>
