@@ -39,6 +39,16 @@ data class ReminderTargetSnapshot(
 interface ReminderTargetRepository {
     suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot?
     suspend fun loadHabitTarget(targetId: String): ReminderTargetSnapshot?
+
+    /**
+     * Emits whenever the set or contents of reminder-eligible targets may have changed.
+     *
+     * The scheduling layer uses this to cancel alarms as soon as a task is completed/deleted or
+     * a habit is archived, instead of waiting for the next app start or periodic health check.
+     * Implementations must be side-effect free; reconciliation remains the only scheduling
+     * authority.
+     */
+    fun observeTargetChanges(): Flow<Unit>
 }
 
 /**

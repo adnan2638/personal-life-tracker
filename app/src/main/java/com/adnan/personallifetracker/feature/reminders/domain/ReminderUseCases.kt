@@ -213,15 +213,15 @@ class ReconcileRemindersUseCase(
 
             if (nextAt == null) {
                 alarmScheduler.cancel(reminder.id)
-                // Persist the eligibility cache so the status screen can explain the pause,
-                // without rewriting the reminder's configured date/time.
-                reminderRepository.upsert(reminder)
                 if (reminder.enabled) cancelled++ else skipped++
             } else {
                 alarmScheduler.schedule(reminder, nextAt)
-                reminderRepository.upsert(reminder)
                 scheduled++
             }
+            // Deliberately no reminder-row write here. Reconciliation derives alarms from the
+            // stored state; writing the same row back would re-trigger the reminder-table
+            // observer and create an endless schedule/write loop (which also kept cancelling a
+            // due alarm the instant its trigger time arrived).
         }
 
         return ReminderSyncReport(

@@ -12,6 +12,7 @@ import com.adnan.personallifetracker.feature.tasks.data.local.TaskDao
 import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 /**
  * Room-backed reminder storage.
@@ -86,7 +87,7 @@ class RoomReminderTargetRepository(
 ) : ReminderTargetRepository {
 
     override suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot? {
-        val task = taskDao.findById(taskId) ?: return null
+        val task = taskDao.findById(targetId) ?: return null
         return ReminderTargetSnapshot(
             targetType = ReminderTargetType.TASK,
             targetId = task.id,
@@ -113,6 +114,12 @@ class RoomReminderTargetRepository(
             completed = false,
         )
     }
+
+    override fun observeTargetChanges(): Flow<Unit> =
+        merge(
+            taskDao.observeActive().map { Unit },
+            habitDao.observeActive().map { Unit },
+        )
 }
 
 /**

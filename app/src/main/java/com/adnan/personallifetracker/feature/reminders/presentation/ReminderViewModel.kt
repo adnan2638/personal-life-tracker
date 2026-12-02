@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.adnan.personallifetracker.core.domain.reminder.Reminder
+import com.adnan.personallifetracker.core.domain.reminder.ReminderRules
 import com.adnan.personallifetracker.core.domain.reminder.ReminderStatus
 import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
 import com.adnan.personallifetracker.core.notifications.ReminderPermissionState
+import com.adnan.personallifetracker.core.scheduling.ReminderLog
 import com.adnan.personallifetracker.core.scheduling.ReminderReconcileWorker
 import com.adnan.personallifetracker.feature.reminders.domain.DeleteReminderUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.ObserveReminderStatusUseCase
@@ -14,6 +16,7 @@ import com.adnan.personallifetracker.feature.reminders.domain.ReconcileReminders
 import com.adnan.personallifetracker.feature.reminders.domain.ReminderAlarmScheduler
 import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
 import com.adnan.personallifetracker.feature.reminders.domain.ReminderSyncReport
+import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
 import com.adnan.personallifetracker.feature.reminders.domain.SetReminderEnabledUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.SetReminderCommand
 import com.adnan.personallifetracker.feature.reminders.domain.SetReminderUseCase
@@ -58,6 +61,7 @@ class ReminderViewModel @Inject constructor(
     private val observeStatus: ObserveReminderStatusUseCase,
     private val reconcileReminders: ReconcileRemindersUseCase,
     private val alarmScheduler: ReminderAlarmScheduler,
+    private val targetRepository: ReminderTargetRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -84,6 +88,19 @@ class ReminderViewModel @Inject constructor(
             val nowMillis = System.currentTimeMillis()
             val zone = java.time.ZoneId.systemDefault()
             val statuses = reminders.map { reminder ->
+                val target = runCatching {
+                    when (reminder.targetType) {
+                        ReminderTargetType.TASK -> targetRepository.loadTaskTarget(reminder.targetId)
+                        ReminderTargetType.HABIT -> targetRepository.loadHabitTarget(reminder.targetId)
+                    }
+                }.getOrNull()
+                val eligible = target?.let {
+                    ReminderRules.isTargetEligible(
+                        reminder.targetType,
+                        targetArchived = it.archived,
+                        targetCompleted = it.completed,
+                    )
+                } ?: false
                 ReminderStatus(
                     targetType = reminder.targetType,
                     targetId = reminder.targetId,
@@ -91,10 +108,10 @@ class ReminderViewModel @Inject constructor(
                     enabled = reminder.enabled,
                     repeat = reminder.repeat,
                     scheduledLabel = reminder.formattedSchedule(),
-                    nextTriggerAtMillis = com.adnan.personallifetracker.core.domain.reminder.ReminderRules
+                    nextTriggerAtMillis = ReminderRules
                         .nextTriggerAt(reminder, nowMillis, zone),
                     lastFiredAt = reminder.lastFiredAt,
-                    targetEligible = true,
+                    targetEligible = eligible,
                     notificationsAllowed = permissions.notificationsGranted,
                     exactAlarmsAllowed = permissions.exactAlarmsGranted,
                 )
@@ -159,6 +176,11 @@ class ReminderViewModel @Inject constructor(
         onDone: () -> Unit = {},
     ) {
         viewModelScope.launch {
+            ReminderLog.d(
+                "Reminder requested: type=$targetType, targetId=$targetId, " +
+                    "enabled=${draft.enabled}, repeat=${draft.repeat}, " +
+                    "date=${draft.date}, time=${draft.time}",
+            )
             val outcome = runCatching {
                 if (!draft.enabled && !draft.isPersisted) {
                     // Nothing was ever configured: nothing to write.
@@ -167,8 +189,9 @@ class ReminderViewModel @Inject constructor(
                 }
                 if (!draft.enabled) {
                     setEnabled(targetType, targetId, false)
+                    ReminderLog.d("Reminder disabled: type=$targetType, targetId=$targetId")
                 } else {
-                    setReminder(
+                    val saved = setReminder(
                         SetReminderCommand(
                             targetType = targetType,
                             targetId = targetId,
@@ -178,11 +201,16 @@ class ReminderViewModel @Inject constructor(
                             enabled = true,
                         ),
                     )
+                    ReminderLog.d("Reminder persisted: id=${saved.id}")
                 }
                 runCatching { reconcileReminders() }
+                    .onFailure { ReminderLog.e("Reconcile after save failed", it) }
                 onDone()
             }
-            outcome.onFailure { _error.value = it.message }
+            outcome.onFailure {
+                ReminderLog.e("Reminder save failed: type=$targetType, targetId=$targetId", it)
+                _error.value = it.message
+            }
         }
     }
 

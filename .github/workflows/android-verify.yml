@@ -1,0 +1,51 @@
+name: Android verify
+
+on:
+  push:
+    branches:
+      - "arena/**"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Reminder unit tests
+        run: ./gradlew --stacktrace testDebugUnitTest --tests "com.adnan.personallifetracker.core.domain.reminder.*"
+
+      - name: Full unit test suite
+        run: ./gradlew --stacktrace testDebugUnitTest
+
+      - name: Debug APK
+        run: ./gradlew --stacktrace assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: warn

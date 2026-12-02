@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.Flow
  * configuration — it never stores task/habit business state, and it is never written by a
  * notification delivery (delivery updates `lastFiredAt` only).
  *
- * `targetArchived` / `targetCompleted` are denormalized eligibility caches maintained by the
- * reminder layer during reconciliation; they exist so the status screen can explain *why* a
- * reminder is paused without the reminders feature depending on task/habit DAOs.
+ * `targetArchived` / `targetCompleted` are denormalized eligibility snapshots retained for
+ * backup compatibility. Live eligibility is always derived from the task/habit tables during
+ * reconciliation, so these columns are never allowed to become a second source of truth.
  */
 @Entity(
     tableName = "reminder",

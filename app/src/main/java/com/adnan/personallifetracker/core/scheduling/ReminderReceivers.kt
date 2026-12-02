@@ -3,15 +3,15 @@ package com.adnan.personallifetracker.core.scheduling
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
-import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
-import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
-import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
-import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
 import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationText
 import com.adnan.personallifetracker.core.domain.reminder.ReminderRepeat
 import com.adnan.personallifetracker.core.domain.reminder.ReminderRules
 import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
+import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
+import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
+import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
+import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
+import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZoneId
 import javax.inject.Inject
@@ -38,15 +38,26 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var targetRepository: ReminderTargetRepository
     @Inject lateinit var notifier: ReminderNotifier
     @Inject lateinit var recordDelivery: RecordReminderDeliveryUseCase
+    @Inject lateinit var reconcileReminders: ReconcileRemindersUseCase
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ReminderAlarmContract.ACTION_FIRE_REMINDER) return
-        val reminderId = intent.getStringExtra(ReminderAlarmContract.EXTRA_REMINDER_ID) ?: return
+        if (intent.action != ReminderAlarmContract.ACTION_FIRE_REMINDER) {
+            ReminderLog.w("Ignoring unexpected broadcast action=${intent.action}")
+            return
+        }
+        val reminderId = intent.getStringExtra(ReminderAlarmContract.EXTRA_REMINDER_ID)
+        if (reminderId == null) {
+            ReminderLog.w("Alarm received without a reminder id")
+            return
+        }
+        ReminderLog.d("Alarm received: id=$reminderId")
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 deliver(reminderId)
+            } catch (error: Throwable) {
+                ReminderLog.e("Alarm delivery failed: id=$reminderId", error)
             } finally {
                 pendingResult.finish()
             }
@@ -56,13 +67,22 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     private suspend fun deliver(reminderId: String) {
         val firedAt = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        val reminder = reminderRepository.findById(reminderId) ?: return
-        if (!reminder.enabled) return
+        val reminder = reminderRepository.findById(reminderId)
+        if (reminder == null) {
+            ReminderLog.w("Alarm dropped: reminder no longer exists: id=$reminderId")
+            return
+        }
+        if (!reminder.enabled) {
+            ReminderLog.d("Alarm dropped: reminder disabled: id=$reminderId")
+            return
+        }
         if (!ReminderRules.shouldDeliver(reminder, firedAt, zone)) {
             // Stale alarm (e.g. fired while the device was off): do not mislead the user, but do
             // advance DAILY state so the next occurrence is scheduled instead of repeating.
+            ReminderLog.d("Alarm dropped as stale: id=$reminderId, firedAt=$firedAt")
             if (reminder.repeat == ReminderRepeat.DAILY) {
                 recordDelivery(reminderId, firedAt)
+                reconcileReminders()
             }
             return
         }
@@ -72,10 +92,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             ReminderTargetType.HABIT -> targetRepository.loadHabitTarget(reminder.targetId)
         }
         if (target == null) {
+            ReminderLog.d("Alarm dropped: target missing: id=$reminderId")
             reminderRepository.deleteById(reminderId)
             return
         }
-        if (!ReminderRules.isTargetEligible(reminder.targetType, target.archived, target.completed)) return
+        if (!ReminderRules.isTargetEligible(reminder.targetType, target.archived, target.completed)) {
+            ReminderLog.d(
+                "Alarm dropped: target ineligible: id=$reminderId, " +
+                    "archived=${target.archived}, completed=${target.completed}",
+            )
+            // The target observer normally handles this; reconcile here as a safety net so the
+            // stale alarm cannot remain registered.
+            reconcileReminders()
+            return
+        }
 
         if (notifier.areNotificationsAllowed()) {
             notifier.show(
@@ -87,9 +117,18 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     targetDetail = target.detail,
                 ),
             )
+        } else {
+            ReminderLog.w("Notification skipped: notifications are blocked: id=$reminderId")
         }
 
-        recordDelivery(reminderId, firedAt)
+        val advanced = recordDelivery(reminderId, firedAt)
+        ReminderLog.d(
+            "Delivery recorded: id=$reminderId, repeat=${reminder.repeat}, " +
+                "nextDate=${advanced?.scheduledDate}",
+        )
+        // Do not rely solely on the reminder-table observer to arm the next DAILY occurrence:
+        // the process may be reclaimed as soon as this broadcast finishes.
+        reconcileReminders()
     }
 }
 
@@ -106,11 +145,14 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action !in RESCHEDULE_ACTIONS) return
+        ReminderLog.d("Reschedule broadcast received: action=$action")
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 reconcile()
+            } catch (error: Throwable) {
+                ReminderLog.e("Reschedule after $action failed", error)
             } finally {
                 pendingResult.finish()
             }
