@@ -138,6 +138,7 @@ fun TaskDetailsRoute(
     reminderViewModel: ReminderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState(); val task = state.tasks.firstOrNull { it.id == id }
+    var showArchiveDialog by remember { mutableStateOf(false) }
     val reminderUi by reminderViewModel.status.collectAsState()
     // Recomputed whenever the task changes, so the card can never show an armed reminder for a
     // completed or archived task.
@@ -172,8 +173,20 @@ fun TaskDetailsRoute(
             onCancel = { reminderViewModel.cancelReminder(ReminderTargetType.TASK, id) },
         )
         reminderUi.error?.let { error -> Text(error, color = MaterialTheme.colorScheme.error) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton({ onEdit(id) }) { Text("Edit") }; TextButton({ viewModel.archive(id, onBack) }) { Text("Archive") } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton({ onEdit(id) }) { Text("Edit") }; TextButton({ showArchiveDialog = true }) { Text("Archive") } }
     } }
+
+    // GAP-004: archiving hides the task and pops back, so it now requires an explicit
+    // confirmation step instead of firing on the first tap.
+    if (showArchiveDialog && task != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveDialog = false },
+            title = { Text("Archive task?") },
+            text = { Text("“${task.title}” will be hidden from your task lists. Its data is kept.") },
+            confirmButton = { Button(onClick = { showArchiveDialog = false; viewModel.archive(id, onBack) }) { Text("Archive") } },
+            dismissButton = { TextButton(onClick = { showArchiveDialog = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 private fun Task.isUnresolvedOverdue(now: Long) = deadlineAt != null && deadlineAt < now && status != TaskStatus.COMPLETED && status != TaskStatus.MISSED

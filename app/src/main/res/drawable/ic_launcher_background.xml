@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GAP-028 launcher icon background layer: the locked brand primary (#0E7C74, Color.kt
+  LightPrimary) as a full-bleed solid. A flat layer stays crisp under every launcher mask
+  and keeps the icon on-palette with the Calm Precision design system.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0E7C74"
+        android:pathData="M0,0h108v108H0z" />
+</vector>

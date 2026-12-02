@@ -1,6 +1,6 @@
 # Personal Life Tracker — Project Gap Register
 
-Last updated: 2026-12-01 (after Batch 7B)
+Last updated: 2026-12-02 (GAP fix batch on `arena/dab8cedb-personal-life-tracker`, continuing directly from the Batch 8 tip `4857b65`)
 
 This register records all known gaps, failing tests, partial implementations, missing edge-case/interaction handling, design inconsistencies, and deferred modules across the repository. Items are never marked `Resolved` without direct verification.
 
@@ -19,8 +19,8 @@ This register records all known gaps, failing tests, partial implementations, mi
 
 | ID | Gap / Requirement | Affected Screen / Module | Why Incomplete | Priority | Status | Dependency / Intended Phase |
 | --- | --- | --- | --- | --- | --- | --- |
-| GAP-003 | `HabitViewModel.state.error` is not surfaced in `HabitsRoute` or `HabitDetailsRoute` | `feature/habits/presentation` (`HabitsScreen.kt`) | `HabitsRoute` and `HabitDetailsRoute` do not host a `SnackbarHost` or error banner to display repository/validation failures during complete, undo, or archive actions. | High | Open | Hardening / Habit UI polish |
-| GAP-004 | No confirmation dialog before archiving a Task or Habit | `TasksScreens.kt` (`TaskDetailsRoute`), `HabitsScreen.kt` (`HabitDetailsRoute`, `HabitFormRoute`) | Tapping "Archive" immediately archives and pops back without confirmation or undo. | High | Open | Interaction & resilience pass |
+| GAP-003 | ~~`HabitViewModel.state.error` is not surfaced in `HabitsRoute` or `HabitDetailsRoute`~~ | `feature/habits/presentation` (`HabitsScreen.kt`) | **Fixed 2026-12-02 (GAP fix batch).** `HabitsRoute` and `HabitDetailsRoute` now host a `SnackbarHost`; a `LaunchedEffect(state.error)` shows repository/validation failures from complete, undo and archive actions as a snackbar and calls `clearError()`, mirroring the existing `GoalsRoute` pattern. | High | **Resolved (static review only)** | Code-review verified; `assembleDebug` not run (no JDK/Android SDK in sandbox) |
+| GAP-004 | ~~No confirmation dialog before archiving a Task or Habit~~ | `TasksScreens.kt` (`TaskDetailsRoute`), `HabitsScreen.kt` (`HabitDetailsRoute`, `HabitFormRoute`) | **Fixed 2026-12-02 (GAP fix batch).** All three archive entry points now open a confirmation `AlertDialog` naming the record and stating its data is kept; the archive action and pop-back only run after explicit confirmation. Post-archive undo remains out of scope (no unarchive use case exists in the domain). | High | **Resolved (static review only)** | Code-review verified; `assembleDebug` not run (no JDK/Android SDK in sandbox) |
 | GAP-005 | No rapid-tap / in-flight action guard on completion, start, save, or archive buttons | `TodayScreen.kt`, `PlanScreen.kt`, `HabitsScreen.kt`, `TasksScreens.kt` | ViewModels launch coroutines on tap without disabling buttons or tracking in-flight IDs, risking duplicate/conflicting writes on rapid taps. | Medium | Open | Interaction & resilience pass |
 | GAP-006 | Raw text input for dates and 24-hour times in Task & Habit forms | `TasksScreens.kt` (`TaskFormRoute`), `HabitsScreen.kt` (`HabitFormRoute`) | Date (`YYYY-MM-DD`) and time (`HH:mm`) are typed manually without Material 3 date/time pickers or inline field-level format validation before submit. | Medium | Open | Form UX & keyboard/validation pass |
 | GAP-007 | Small-screen / 200% font-scaling layout resilience in `TodayHeader` and `HabitOverviewHero` | `TodayScreen.kt`, `HabitsScreen.kt` | Horizontal `Row` headers with `headlineMedium` + `64–68dp` progress rings have not been verified at 200% font scale or narrow (<360dp) viewports. | Medium | Open | Accessibility & responsive layout pass |
@@ -35,7 +35,7 @@ This register records all known gaps, failing tests, partial implementations, mi
 | --- | --- | --- | --- | --- | --- | --- |
 | GAP-010 | Shared Blueprint Section 8 UI components not extracted to `core/designsystem/component/` | `core/designsystem` | `CompletionCircleControl`, divided timeline rows, and standard loading/empty/error state containers are currently duplicated locally across `TodayScreen.kt`, `PlanScreen.kt`, and `HabitsScreen.kt`. | Medium | Open | Component extraction pass |
 | GAP-011 | `TasksScreens.kt` (`TasksRoute`, `TaskDetailsRoute`, `TaskFormRoute`) and legacy `DashboardScreen.kt` still use pre-Blueprint stock Material 3 cards/layouts | `feature/tasks/presentation`, `feature/dashboard/presentation` | Not yet aligned to Calm Precision tokens, spacing, and divided list patterns. | Medium | Open | Task Details / Form polish batch |
-| GAP-012 | `MainActivity.kt` does not enable edge-to-edge system bar styling matching `#FAF8F4` / `#121413` | `MainActivity.kt`, `res/values/themes.xml` | System status/navigation bars use default platform styling rather than themed edge-to-edge bars. | Low | Open | Theme / polish pass |
+| GAP-012 | ~~`MainActivity.kt` does not enable edge-to-edge system bar styling matching `#FAF8F4` / `#121413`~~ | `MainActivity.kt`, `res/values*/themes.xml`, `res/values*/colors.xml` | **Fixed 2026-12-02 (GAP fix batch).** `MainActivity.applyThemedEdgeToEdge()` draws edge-to-edge (`WindowCompat.setDecorFitsSystemWindows(false)`) and paints both system bars with the locked background token via a new `@color/app_background` resource (`#FAF8F4` light / `#121413` night). The insets controller flips bar-icon appearance per night mode (activity recreation re-applies it), and the day/night themes set a matching `windowBackground` so the cold-start frame matches the Compose theme. | Low | **Resolved (static review only)** | Code-review verified; `assembleDebug` not run (no JDK/Android SDK in sandbox) |
 
 ---
 
@@ -74,12 +74,12 @@ These were verified by reading the code during Batch 7A preparation. They are re
 | GAP-025 | `TaskUseCasesTest.kt:49` passes `Int` literals to `TaskValidation.validateDetails(...)` which takes `Long?` parameters — this line cannot compile as written, so the `testDebugUnitTest` suite cannot currently build | `feature/tasks/domain` (`TaskUseCasesTest`) | Test-only defect; production signature is correct. Needs `21L, 20L` | High | Open | Test-fix / stabilization pass |
 | GAP-026 | `WorkManager` (`work-runtime-ktx` 2.10.0) and `DataStore` are declared dependencies. Both are now used: `DataStore` in Batch 7B (`DataStoreWhatsNewPreferencesRepository`) and `WorkManager` in **Batch 8** (`ReminderReconcileWorker`). `androidx.lifecycle:lifecycle-runtime-compose` remains declared but unused (`collectAsStateWithLifecycle` appears 0 times, plain `collectAsState()` is used across routes) | `app/build.gradle.kts`, all ViewModel-consuming routes | `DataStore` addressed in 7B, `WorkManager` in Batch 8; the separate issue of non-lifecycle-aware state collection (`collectAsState()` instead of `collectAsStateWithLifecycle()`) remains open | Medium | **Partially Open (lifecycle pass pending)** | Lifecycle pass |
 | GAP-027 | Legacy `dashboard` route is unreachable: `AppDestination.Dashboard` and its `composable(...)` entry exist, but no `navigate("dashboard")` call exists anywhere. `DashboardScreen.kt` (159 LOC) is dead code and injects two ViewModels directly into a route composable | `feature/dashboard/presentation`, `navigation/` | Superseded by the five-tab shell (`today` is the start destination); never removed | Low | Open | Shell cleanup |
-| GAP-028 | No launcher icon: `AndroidManifest.xml` declares no `android:icon`, and there is no `mipmap/` or `drawable/` resource (only `res/values/`). The app has no adaptive icon and depends on platform defaults | `app/src/main/res`, `AndroidManifest.xml` | Never added | Medium | Open | Release-readiness pass |
+| GAP-028 | ~~No launcher icon~~ | `app/src/main/res`, `AndroidManifest.xml` | **Fixed 2026-12-02 (GAP fix batch).** Added an adaptive launcher icon: `drawable/ic_launcher_background.xml` (brand teal `#0E7C74`) + `drawable/ic_launcher_foreground.xml` (cream completion-ring/check motif kept inside the 66dp adaptive safe zone), exposed as `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`; the manifest now declares `android:icon` and `android:roundIcon`. minSdk 26 means the anydpi-v26 adaptive resource is the only required configuration — no legacy density PNGs. | Medium | **Resolved (static review only)** | XML/vector resources review-verified; `assembleDebug` not run (no JDK/Android SDK in sandbox) |
 | GAP-029 | `TaskValidation.validateCompletion` is production-dead code: only `TaskUseCasesTest` calls it. The invariant it encodes is enforced ad hoc inside `CompleteTaskUseCase`/`MarkTaskPartialUseCase`/`StartTaskUseCase` instead | `feature/tasks/domain` | Refactor left incomplete | Low | Open | Task domain cleanup |
-| GAP-030 | `gradlew` is committed without the execute bit (`-rw-r--r--`), so `./gradlew` fails until `chmod +x` | repository root | Packaging slip | Low | Open | Repo hygiene |
+| GAP-030 | ~~`gradlew` is committed without the execute bit (`-rw-r--r--`), so `./gradlew` fails until `chmod +x`~~ | repository root | **Fixed 2026-12-02 (GAP fix batch).** `gradlew` re-committed as mode `100755` (`git update-index --chmod=+x`), so `./gradlew` works without a local `chmod`. `gradlew.bat` intentionally stays non-executable. | Low | **Resolved (verified in git)** | `git ls-files -s gradlew` → `100755` |
 | GAP-031 | No Room schema files were ever exported before 7A (`exportSchema = false`, no `schemas/` dir), and there is no migration test. The PROJECT_CONTEXT claim that "migrations 1->2 and 2->3 are explicit and tested" was therefore not backed by any artifact | `core/database`, `app/build.gradle.kts` | Schema export now enabled in **7A** (`exportSchema = true` + `room.schemaLocation`), but the `4.json` file is only produced by a real build — **not yet generated**, and no `MigrationTestHelper` test exists | Medium | Partially addressed in 7A | Next build run + migration-test pass |
 | GAP-032 | `plans/presentation` `PlanScreen` hardcodes `quickTimeSlots` (restates GAP-009) and `TasksRoute.selectedDate` is a declared-but-unused parameter | `feature/plan`, `feature/tasks` | Dead parameter / static slot list | Low | Open | Plan + Task polish |
-| GAP-033 | `GoalDetailsRoute` (`GoalDetailsScreen.kt`) has no `SnackbarHost` to surface `GoalsViewModel.state.error` on failed progress/complete/archive operations, and only locks the progress slider rather than offering a reopen control once a goal is `COMPLETED` | `feature/goals/presentation` (`GoalDetailsScreen.kt`) | Found during Batch 7B inspection of Batch 7A. Domain `UpdateGoalProgress` supports reopening a completed goal when progress drops below 100, and `GoalsRoute`/`GoalFormRoute` surface `state.error`, but `GoalDetailsRoute` omits both | Medium | Open | Goals UI polish pass |
+| GAP-033 | ~~`GoalDetailsRoute` (`GoalDetailsScreen.kt`) has no `SnackbarHost` to surface `GoalsViewModel.state.error` on failed progress/complete/archive operations, and only locks the progress slider rather than offering a reopen control once a goal is `COMPLETED`~~ | `feature/goals/presentation` (`GoalDetailsScreen.kt`) | **Fixed 2026-12-02 (GAP fix batch).** `GoalDetailsRoute` now hosts a `SnackbarHost` wired to `state.error` (same pattern as `GoalsRoute`). COMPLETED goals keep the progress slider unlocked: dragging below 100% reopens the goal through `GoalRules.applyProgress` (domain clears COMPLETED + `completedAt`) and is confirmed with a "Goal reopened" snackbar so the state change is never silent; per-status helper text replaces the generic lock message. ARCHIVED goals stay locked. | Medium | **Resolved (static review only)** | Code-review verified against the reopen semantics already covered by `GoalUseCasesTest`; `assembleDebug`/`testDebugUnitTest` not run (no JDK/Android SDK in sandbox) |
 | GAP-034 | Local JSON backups are unencrypted UTF-8 files and cover Room persistent tables only (excluding DataStore preferences such as `whats_new_last_seen_version`); restores from future higher Room schema versions (> v4) are rejected rather than forward-migrated | `feature/settings` (`BackupJsonCodec`, `BackupValidator`, `RoomDataSafetyRepository`) | Intentional scope boundary for Batch 7B offline data-safety foundation: avoids third-party crypto dependencies and refuses unverified schema versions safely | Low | Open | Future Settings / Backup enhancement |
 
 ---
@@ -122,3 +122,65 @@ Kotlin sources; (2) deterministic review of every Room and notification contract
 Android APIs used; (3) the pure-domain reminder rules and reconciliation are covered by new unit
 tests (`ReminderRulesTest`, 25 tests) plus 4 new backup tests, but those tests have **not** been
 executed. See the audit document for the full reliability model.
+
+---
+
+## 8. GAP Fix Batch (2026-12-02) — GAP-003, GAP-004, GAP-012, GAP-028, GAP-030, GAP-033
+
+Branch: `arena/dab8cedb-personal-life-tracker`, continuing directly from the Batch 8 tip
+`4857b65` (`arena/298dfea9-personal-life-tracker`). Batch 8 content is untouched; this batch only
+adds the six fixes below plus this record. `main` was not modified.
+
+**Changes**
+
+- **GAP-003** (`HabitsScreen.kt`): `HabitsRoute` and `HabitDetailsRoute` each host a
+  `SnackbarHost`; a `LaunchedEffect(state.error)` shows the error via `showSnackbar(...)` and
+  calls `viewModel.clearError()`. New imports: `AlertDialog`, `SnackbarHost`, `SnackbarHostState`
+  (material3; the `AlertDialog` import is shared with the GAP-004 dialogs). `HabitFormRoute`
+  already surfaced `state.error` inline and was left as-is.
+- **GAP-004** (`HabitsScreen.kt`, `TasksScreens.kt`): confirmation `AlertDialog` before archive in
+  `HabitDetailsRoute` (was `viewModel.archive(habit.id, onBack)` on first tap), `HabitFormRoute`
+  (was `viewModel.archive(habitId, onDone)`), and `TaskDetailsRoute` (was
+  `viewModel.archive(id, onBack)`). Dialogs name the record, state that its data is kept, and only
+  archive on the confirm button; cancel/dismiss never archives. Matches the existing goal-archive
+  confirmation style. These were the only three `viewModel.archive` call sites in presentation code
+  (verified by grep).
+- **GAP-012** (`MainActivity.kt`, `res/values/themes.xml`, new `res/values-night/themes.xml`, new
+  `res/values/colors.xml`, new `res/values-night/colors.xml`): `applyThemedEdgeToEdge()` called
+  from `onCreate` before `setContent`. Uses only stable APIs already on the classpath
+  (`androidx.core` 1.15.0 + framework): `WindowCompat.setDecorFitsSystemWindows(window, false)`,
+  `window.setStatusBarColor`/`setNavigationBarColor` painted from `@color/app_background`
+  (`#FAF8F4` day / `#121413` night, mirroring `Color.kt` tokens), and
+  `WindowInsetsControllerCompat.setAppearanceLightStatusBars`/`setAppearanceLightNavigationBars`
+  driven by the current `UI_MODE_NIGHT` (night-mode change recreates the activity — no
+  `configChanges` in the manifest — which re-applies the styling). Themes additionally set
+  `windowBackground` to the same token so the cold-start frame matches.
+- **GAP-028** (new `res/drawable/ic_launcher_background.xml`,
+  new `res/drawable/ic_launcher_foreground.xml`, new `res/mipmap-anydpi-v26/ic_launcher.xml`,
+  new `res/mipmap-anydpi-v26/ic_launcher_round.xml`, `AndroidManifest.xml`): adaptive icon with
+  brand-teal background and a cream completion-ring/check foreground confined to the 66dp safe
+  zone; manifest `<application>` now declares `android:icon="@mipmap/ic_launcher"` and
+  `android:roundIcon="@mipmap/ic_launcher_round"`. minSdk 26 ⇒ the `anydpi-v26` adaptive resource
+  is resolvable on every supported device; no PNG fallbacks needed.
+- **GAP-030** (repository root): `gradlew` mode changed `100644` → `100755` via
+  `git update-index --chmod=+x` (plus the worktree `chmod +x`).
+- **GAP-033** (`GoalDetailsScreen.kt`): `GoalDetailsRoute` hosts a `SnackbarHost` with the
+  `GoalsRoute` error pattern (`showSnackbar` + `clearError`). `GoalDetailsContent` unlocks the
+  slider for COMPLETED goals (`editable = goal.status != GoalStatus.ARCHIVED`) with per-status
+  helper text; committing a value below 100 on a completed goal reopens it via the existing
+  `UpdateGoalProgress`/`GoalRules.applyProgress` domain path and shows a "Goal reopened" snackbar
+  from `rememberCoroutineScope`. Completion-at-100 confirmation behavior is unchanged. New
+  imports: `SnackbarHost`, `SnackbarHostState`, `rememberCoroutineScope`, `launch`.
+
+**Verification status — static review only.** Same environment constraint as Batches 7A/7B/8: no
+JDK, no `kotlinc`, no Android SDK, and `google()`/`services.gradle.org` are unreachable from this
+sandbox, so `./gradlew assembleDebug` and `./gradlew testDebugUnitTest` could **not** be executed.
+Verified instead: (1) delimiter balance (string/comment-aware) on every touched Kotlin file; (2)
+every new import resolves against a declared dependency or the framework
+(`androidx.compose.material3`, `androidx.core.view`/`content`, `kotlinx.coroutines`,
+`android.content.res`, `android.os`); (3) XML well-formedness of every touched/added resource and
+the manifest, and existence of every manifest/theme reference (`@mipmap/ic_launcher`,
+`@mipmap/ic_launcher_round`, `@color/app_background`, `@style/Theme.PersonalLifeTracker`); (4)
+`gradlew` git mode `100755`; (5) grep audit that no other production archive call sites exist and
+that no pre-existing behavior (reminder flows, deep links, dialogs) was altered. The pre-existing
+GAP-001 and GAP-025 test defects were intentionally left untouched per the established scope rule.
