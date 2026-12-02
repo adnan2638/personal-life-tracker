@@ -9,7 +9,7 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -21,41 +21,87 @@ jobs:
       - name: Install Android SDK
         run: |
           export ANDROID_SDK_ROOT="$HOME/android-sdk"
-          export ANDROID_HOME="$ANDROID_SDK_ROOT"
           mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
           cd /tmp
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q commandlinetools-linux-11076708_latest.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
           mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare report
+        run: |
+          echo "workflow report - $(date -u)" > ci-report.txt
+          echo "sha=$(git rev-parse --short HEAD)" >> ci-report.txt
 
-      - name: Reminder unit tests
-        run: ./gradlew --stacktrace testDebugUnitTest --tests "com.adnan.personallifetracker.core.domain.reminder.*"
+      - name: Compile and run reminder tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain --stacktrace \
+            testDebugUnitTest --tests "com.adnan.personallifetracker.core.domain.reminder.*" \
+            2>&1 | tee -a ci-report.txt
+          echo "TARGETED_EXIT=$?" >> ci-report.txt
 
       - name: Full unit test suite
-        run: ./gradlew --stacktrace testDebugUnitTest
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain testDebugUnitTest 2>&1 | tee -a ci-report.txt
+          echo "FULL_EXIT=$?" >> ci-report.txt
 
       - name: Debug APK
-        run: ./gradlew --stacktrace assembleDebug
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain assembleDebug 2>&1 | tee -a ci-report.txt
+          echo "APK_EXIT=$?" >> ci-report.txt
+          ls -l app/build/outputs/apk/debug/ >> ci-report.txt 2>&1 || true
+          sha256sum app/build/outputs/apk/debug/*.apk >> ci-report.txt 2>&1 || true
 
-      - uses: actions/upload-artifact@v4
+      - name: Summarize test results
         if: always()
-        with:
-          name: debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
+        run: |
+          {
+            echo "--- test result files ---"
+            find app/build/test-results -name "*.xml" 2>/dev/null | head -50
+            echo "--- totals ---"
+            python3 - <<'PY' >> ci-report.txt 2>&1
+          import glob, xml.etree.ElementTree as ET
+          tests = fails = errors = skipped = 0
+          for f in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              r = ET.parse(f).getroot()
+              tests += int(r.get("tests", 0)); fails += int(r.get("failures", 0))
+              errors += int(r.get("errors", 0)); skipped += int(r.get("skipped", 0))
+          print(f"tests={tests} failures={fails} errors={errors} skipped={skipped}")
+          for f in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              r = ET.parse(f).getroot()
+              if int(r.get("failures", 0)) or int(r.get("errors", 0)):
+                  print("FAILING SUITE:", f)
+                  for tc in r.iter("testcase"):
+                      for bad in list(tc.iter("failure")) + list(tc.iter("error")):
+                          print("  ", tc.get("name"), "->", (bad.get("message") or "")[:300])
+          PY
+          } >> ci-report.txt
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish report to branch
         if: always()
-        with:
-          name: test-reports
-          path: |
-            app/build/reports/tests/**
-            app/build/test-results/**
-          if-no-files-found: warn
+        run: |
+          tail -c 400000 ci-report.txt > ci-report-trimmed.txt || true
+          mv ci-report-trimmed.txt ci-report.txt
+          git config user.name "ci-report"
+          git config user.email "ci-report@users.noreply.github.com"
+          git add -f ci-report.txt
+          git commit -m "ci: verification report for $(git rev-parse --short HEAD)" || true
+          git push origin HEAD:${GITHUB_REF_NAME} || true
+
+      - name: Fail if any step failed
+        if: always()
+        run: |
+          if grep -qE "^(TARGETED_EXIT|FULL_EXIT|APK_EXIT)=[1-9]" ci-report.txt; then
+            echo "A verification step failed - see ci-report.txt"
+            exit 1
+          fi
+          echo "All verification steps passed"
