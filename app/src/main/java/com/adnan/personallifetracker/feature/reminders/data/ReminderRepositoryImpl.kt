@@ -86,7 +86,7 @@ class RoomReminderTargetRepository(
 ) : ReminderTargetRepository {
 
     override suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot? {
-        val task = taskDao.findById(taskId) ?: return null
+        val task = taskDao.findById(targetId) ?: return null
         return ReminderTargetSnapshot(
             targetType = ReminderTargetType.TASK,
             targetId = task.id,

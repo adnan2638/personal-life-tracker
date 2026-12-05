@@ -13,6 +13,7 @@ import com.adnan.personallifetracker.feature.reminders.domain.SetReminderEnabled
 import com.adnan.personallifetracker.feature.reminders.domain.SetReminderUseCase
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -30,8 +31,13 @@ import org.junit.Test
 
 private val ZONE: ZoneId = ZoneId.of("Asia/Dhaka")
 
+/** Parses an explicit UTC ISO-8601 instant (e.g. `2026-11-30T20:00:00Z`). */
 private fun atIso(iso: String): Long =
-    ZonedDateTime.ofInstant(Instant.parse(iso), ZONE).toInstant().toEpochMilli()
+    Instant.parse(iso).toEpochMilli()
+
+/** Parses a local wall-clock ISO-8601 date-time in [ZONE] (`Asia/Dhaka`). */
+private fun atLocal(localIso: String): Long =
+    LocalDateTime.parse(localIso).atZone(ZONE).toInstant().toEpochMilli()
 
 private class FakeReminderRepository : ReminderRepository {
     val rows = MutableStateFlow<Map<String, Reminder>>(emptyMap())
@@ -136,15 +142,16 @@ class ReminderRulesTest {
 
     @Test
     fun reminder_id_is_derived_per_target_and_unique_per_type() {
-        assertEquals("task-1", Reminder.idFor(ReminderTargetType.TASK, "1").substringAfter(':'))
+        assertEquals("task:1", Reminder.idFor(ReminderTargetType.TASK, "1"))
+        assertEquals("1", Reminder.idFor(ReminderTargetType.TASK, "1").substringAfter(':'))
         assertTrue(Reminder.idFor(ReminderTargetType.TASK, "1") != Reminder.idFor(ReminderTargetType.HABIT, "1"))
     }
 
     @Test
     fun one_time_reminder_returns_future_instant_only() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val before = atIso("2026-12-01T08:00:00Z")
-        val after = atIso("2026-12-01T10:00:00Z")
+        val before = atLocal("2026-12-01T08:00:00")
+        val after = atLocal("2026-12-01T10:00:00")
 
         assertNotNull(ReminderRules.nextTriggerAt(r, before, ZONE))
         assertNull(ReminderRules.nextTriggerAt(r, after, ZONE))
@@ -153,13 +160,13 @@ class ReminderRulesTest {
     @Test
     fun disabled_reminder_has_no_next_trigger() {
         val r = reminder(enabled = false)
-        assertNull(ReminderRules.nextTriggerAt(r, atIso("2026-12-01T00:00:00Z"), ZONE))
+        assertNull(ReminderRules.nextTriggerAt(r, atLocal("2026-12-01T00:00:00"), ZONE))
     }
 
     @Test
     fun daily_reminder_rolls_to_next_day_after_time_passed() {
         val r = reminder(date = "2026-12-01", time = "09:30", repeat = ReminderRepeat.DAILY)
-        val now = atIso("2026-12-01T10:00:00Z")
+        val now = atLocal("2026-12-01T10:00:00")
 
         val next = ReminderRules.nextTriggerAt(r, now, ZONE)
         assertNotNull(next)
@@ -171,7 +178,7 @@ class ReminderRulesTest {
     @Test
     fun daily_reminder_respects_future_start_date() {
         val r = reminder(date = "2026-12-05", time = "07:00", repeat = ReminderRepeat.DAILY)
-        val now = atIso("2026-12-01T00:00:00Z")
+        val now = atLocal("2026-12-01T00:00:00")
         val next = Instant.ofEpochMilli(ReminderRules.nextTriggerAt(r, now, ZONE)!!).atZone(ZONE)
         assertEquals(LocalDate.parse("2026-12-05"), next.toLocalDate())
     }
@@ -188,8 +195,8 @@ class ReminderRulesTest {
     @Test
     fun stale_delivery_is_rejected_but_recent_delivery_is_accepted() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val onTime = atIso("2026-12-01T09:30:05Z")
-        val threeDaysLate = atIso("2026-12-04T09:30:05Z")
+        val onTime = atLocal("2026-12-01T09:30:05")
+        val threeDaysLate = atLocal("2026-12-04T09:30:05")
 
         assertTrue(ReminderRules.shouldDeliver(r, onTime, ZONE))
         assertFalse(ReminderRules.shouldDeliver(r, threeDaysLate, ZONE))
@@ -198,22 +205,22 @@ class ReminderRulesTest {
     @Test
     fun delivery_before_the_scheduled_instant_is_rejected() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        assertFalse(ReminderRules.shouldDeliver(r, atIso("2026-12-01T08:00:00Z"), ZONE))
+        assertFalse(ReminderRules.shouldDeliver(r, atLocal("2026-12-01T08:00:00"), ZONE))
     }
 
     @Test
     fun one_time_reminder_is_retired_after_firing() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val after = ReminderRules.advanceAfterFiring(r, atIso("2026-12-01T09:30:01Z"), ZONE)
+        val after = ReminderRules.advanceAfterFiring(r, atLocal("2026-12-01T09:30:01"), ZONE)
         assertFalse(after.enabled)
         assertNotNull(after.lastFiredAt)
-        assertNull(ReminderRules.nextTriggerAt(after, atIso("2026-12-01T09:31:00Z"), ZONE))
+        assertNull(ReminderRules.nextTriggerAt(after, atLocal("2026-12-01T09:31:00"), ZONE))
     }
 
     @Test
     fun daily_reminder_advances_one_day_after_firing() {
         val r = reminder(date = "2026-12-01", time = "09:30", repeat = ReminderRepeat.DAILY)
-        val firedAt = atIso("2026-12-01T09:30:01Z")
+        val firedAt = atLocal("2026-12-01T09:30:01")
         val after = ReminderRules.advanceAfterFiring(r, firedAt, ZONE)
 
         assertTrue(after.enabled)
