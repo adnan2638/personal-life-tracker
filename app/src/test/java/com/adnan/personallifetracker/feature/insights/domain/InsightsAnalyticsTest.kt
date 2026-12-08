@@ -95,7 +95,7 @@ class InsightsAnalyticsTest {
         assertEquals(0, report.tasksPending)
         assertEquals(0, report.tasksOverdue)
         assertEquals(1f, report.dailyHabitCompletionRate!!, 0.0001f)
-        assertEquals(1, report.streaks.single().count)
+        assertEquals(3, report.streaks.single().count)
         assertEquals("3 days", report.streaks.single().description)
     }
 
@@ -156,9 +156,11 @@ class InsightsAnalyticsTest {
         assertEquals(0.5f, report.week.habitConsistency!!, 0.0001f)
         assertEquals("2 / 4 this week · 2 remaining", report.habitProgress.single().weeklyProgress)
         val monday = report.week.days.first()
+        assertEquals(1, monday.tasksScheduled)
         assertEquals(1, monday.tasksCompleted)
-        assertNull(monday.combinedCompletionRate?.let { if (monday.tasksScheduled == 1) it else null } ?: monday.combinedCompletionRate?.let { null })
+        assertEquals(0, monday.dailyHabitsExpected)
         assertEquals(1f, monday.combinedCompletionRate!!, 0.0001f)
+        assertNull(report.week.days[1].combinedCompletionRate)
         assertEquals(0, report.dailyHabitsExpected)
     }
 

@@ -265,6 +265,7 @@ class DataSafetyBackupTest {
         val incomingData = sampleValidPayload().copy(
             goals = emptyList(),
             tasks = emptyList(),
+            reminders = existingData.reminders.filterNot { it.targetType == "TASK" },
         )
 
         val repo = InMemoryDataSafetyRepository(initialPayload = existingData)
@@ -295,7 +296,10 @@ class DataSafetyBackupTest {
     @Test
     fun failed_restore_rolls_back_and_preserves_existing_records() = runTest {
         val existingData = sampleValidPayload()
-        val incomingData = sampleValidPayload().copy(tasks = emptyList())
+        val incomingData = sampleValidPayload().copy(
+            tasks = emptyList(),
+            reminders = existingData.reminders.filterNot { it.targetType == "TASK" },
+        )
 
         val repo = InMemoryDataSafetyRepository(initialPayload = existingData).apply {
             failNextRestore = true
