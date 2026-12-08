@@ -16,6 +16,17 @@ object ReleaseNotesCatalog {
 
     val allReleases: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionName = "0.4.0",
+            title = "Update Checks",
+            summary = "See when a newer release is published on GitHub, without an account.",
+            highlights = listOf(
+                "Settings gains a Check for updates screen that compares this build with the newest release published on GitHub and shows its notes.",
+                "Updates download from the release page in your browser, so installing stays fully under your control — nothing installs silently.",
+                "At most one quiet launch check per day, offered whenever a newer stable release exists, and a release you decline is never offered again.",
+                "The update check is the only feature that uses the internet: it fetches public release metadata and sends nothing about you or your data.",
+            ),
+        ),
+        ReleaseNote(
             versionName = "0.3.0",
             title = "Reliable Reminders",
             summary = "Set reminders for tasks and habits, and know exactly when they will fire.",
