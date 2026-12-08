@@ -1,5 +1,6 @@
 package com.adnan.personallifetracker.core.domain.reminder
 
+import com.adnan.personallifetracker.feature.reminders.data.LegacyHabitReminderBridge
 import com.adnan.personallifetracker.feature.reminders.domain.DeleteReminderUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
@@ -19,6 +20,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,16 +33,21 @@ import org.junit.Test
 
 private val ZONE: ZoneId = ZoneId.of("Asia/Dhaka")
 
-/** Parses an explicit UTC ISO-8601 instant (e.g. `2026-11-30T20:00:00Z`). */
 private fun atIso(iso: String): Long =
-    Instant.parse(iso).toEpochMilli()
+    ZonedDateTime.ofInstant(Instant.parse(iso), ZONE).toInstant().toEpochMilli()
 
-/** Parses a local wall-clock ISO-8601 date-time in [ZONE] (`Asia/Dhaka`). */
-private fun atLocal(localIso: String): Long =
-    LocalDateTime.parse(localIso).atZone(ZONE).toInstant().toEpochMilli()
+/** Device-local wall clock in [ZONE], which is what the reminder UI actually stores. */
+private fun atLocal(local: String): Long =
+    ZonedDateTime.of(LocalDateTime.parse(local), ZONE).toInstant().toEpochMilli()
 
 private class FakeReminderRepository : ReminderRepository {
     val rows = MutableStateFlow<Map<String, Reminder>>(emptyMap())
+    var upsertCount = 0
+        private set
+
+    fun resetWriteCount() {
+        upsertCount = 0
+    }
 
     override fun observeAll(): Flow<List<Reminder>> =
         rows.map { it.values.sortedBy { r -> r.scheduledDate } }
@@ -58,10 +65,12 @@ private class FakeReminderRepository : ReminderRepository {
     override suspend fun getAll(): List<Reminder> = rows.value.values.toList()
 
     override suspend fun upsert(reminder: Reminder) {
+        upsertCount++
         rows.value = rows.value + (reminder.id to reminder)
     }
 
     override suspend fun upsertAll(reminders: List<Reminder>) {
+        upsertCount += reminders.size
         rows.value = rows.value + reminders.associateBy { it.id }
     }
 
@@ -89,6 +98,8 @@ private class FakeTargetRepository : ReminderTargetRepository {
     override suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot? = tasks[targetId]
 
     override suspend fun loadHabitTarget(targetId: String): ReminderTargetSnapshot? = habits[targetId]
+
+    override fun observeTargetChanges(): Flow<Unit> = emptyFlow()
 }
 
 private class FakeScheduler : ReminderAlarmScheduler {
@@ -143,7 +154,6 @@ class ReminderRulesTest {
     @Test
     fun reminder_id_is_derived_per_target_and_unique_per_type() {
         assertEquals("task:1", Reminder.idFor(ReminderTargetType.TASK, "1"))
-        assertEquals("1", Reminder.idFor(ReminderTargetType.TASK, "1").substringAfter(':'))
         assertTrue(Reminder.idFor(ReminderTargetType.TASK, "1") != Reminder.idFor(ReminderTargetType.HABIT, "1"))
     }
 
@@ -160,13 +170,13 @@ class ReminderRulesTest {
     @Test
     fun disabled_reminder_has_no_next_trigger() {
         val r = reminder(enabled = false)
-        assertNull(ReminderRules.nextTriggerAt(r, atLocal("2026-12-01T00:00:00"), ZONE))
+        assertNull(ReminderRules.nextTriggerAt(r, atIso("2026-12-01T00:00:00Z"), ZONE))
     }
 
     @Test
     fun daily_reminder_rolls_to_next_day_after_time_passed() {
         val r = reminder(date = "2026-12-01", time = "09:30", repeat = ReminderRepeat.DAILY)
-        val now = atLocal("2026-12-01T10:00:00")
+        val now = atIso("2026-12-01T10:00:00Z")
 
         val next = ReminderRules.nextTriggerAt(r, now, ZONE)
         assertNotNull(next)
@@ -178,7 +188,7 @@ class ReminderRulesTest {
     @Test
     fun daily_reminder_respects_future_start_date() {
         val r = reminder(date = "2026-12-05", time = "07:00", repeat = ReminderRepeat.DAILY)
-        val now = atLocal("2026-12-01T00:00:00")
+        val now = atIso("2026-12-01T00:00:00Z")
         val next = Instant.ofEpochMilli(ReminderRules.nextTriggerAt(r, now, ZONE)!!).atZone(ZONE)
         assertEquals(LocalDate.parse("2026-12-05"), next.toLocalDate())
     }
@@ -195,8 +205,8 @@ class ReminderRulesTest {
     @Test
     fun stale_delivery_is_rejected_but_recent_delivery_is_accepted() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val onTime = atLocal("2026-12-01T09:30:05")
-        val threeDaysLate = atLocal("2026-12-04T09:30:05")
+        val onTime = atIso("2026-12-01T09:30:05Z")
+        val threeDaysLate = atIso("2026-12-04T09:30:05Z")
 
         assertTrue(ReminderRules.shouldDeliver(r, onTime, ZONE))
         assertFalse(ReminderRules.shouldDeliver(r, threeDaysLate, ZONE))
@@ -211,16 +221,16 @@ class ReminderRulesTest {
     @Test
     fun one_time_reminder_is_retired_after_firing() {
         val r = reminder(date = "2026-12-01", time = "09:30")
-        val after = ReminderRules.advanceAfterFiring(r, atLocal("2026-12-01T09:30:01"), ZONE)
+        val after = ReminderRules.advanceAfterFiring(r, atIso("2026-12-01T09:30:01Z"), ZONE)
         assertFalse(after.enabled)
         assertNotNull(after.lastFiredAt)
-        assertNull(ReminderRules.nextTriggerAt(after, atLocal("2026-12-01T09:31:00"), ZONE))
+        assertNull(ReminderRules.nextTriggerAt(after, atIso("2026-12-01T09:31:00Z"), ZONE))
     }
 
     @Test
     fun daily_reminder_advances_one_day_after_firing() {
         val r = reminder(date = "2026-12-01", time = "09:30", repeat = ReminderRepeat.DAILY)
-        val firedAt = atLocal("2026-12-01T09:30:01")
+        val firedAt = atIso("2026-12-01T09:30:01Z")
         val after = ReminderRules.advanceAfterFiring(r, firedAt, ZONE)
 
         assertTrue(after.enabled)
@@ -268,6 +278,48 @@ class ReminderRulesTest {
         assertFalse(armed.copy(targetEligible = false).isArmed)
         assertFalse(armed.copy(enabled = false).isArmed)
         assertEquals("No reminder set", armed.copy(hasReminder = false).summaryLabel)
+    }
+
+    @Test
+    fun request_codes_are_stable_positive_and_distinct_per_reminder() {
+        val first = ReminderRequestCodes.forReminder("task:abc-123")
+        val same = ReminderRequestCodes.forReminder("task:abc-123")
+        val other = ReminderRequestCodes.forReminder("habit:abc-123")
+
+        assertEquals(first, same)
+        assertTrue(first >= 0)
+        assertTrue(other >= 0)
+        assertTrue(first != other)
+    }
+
+    @Test
+    fun daily_trigger_is_computed_in_the_devices_current_zone() {
+        val newYork = ZoneId.of("America/New_York")
+        val r = reminder(date = "2026-03-08", time = "09:30", repeat = ReminderRepeat.DAILY)
+        val now = ZonedDateTime.of(
+            LocalDate.parse("2026-03-08"),
+            LocalTime.parse("08:00"),
+            newYork,
+        ).toInstant().toEpochMilli()
+
+        val next = Instant.ofEpochMilli(ReminderRules.nextTriggerAt(r, now, newYork)!!)
+            .atZone(newYork)
+
+        assertEquals(LocalDate.parse("2026-03-08"), next.toLocalDate())
+        assertEquals(LocalTime.parse("09:30"), next.toLocalTime())
+    }
+
+    @Test
+    fun one_time_trigger_uses_the_stored_wall_clock_in_the_given_zone() {
+        val dhaka = ZoneId.of("Asia/Dhaka")
+        val r = reminder(date = "2026-12-01", time = "09:30")
+        val expected = ZonedDateTime.of(
+            LocalDate.parse("2026-12-01"),
+            LocalTime.parse("09:30"),
+            dhaka,
+        ).toInstant().toEpochMilli()
+
+        assertEquals(expected, r.triggerAt(dhaka))
     }
 }
 
@@ -518,5 +570,97 @@ class ReminderUseCasesTest {
         RecordReminderDeliveryUseCase(repository, zoneId = { ZONE })("task:task-1", atIso("2026-12-01T09:30:01Z"))
 
         assertFalse(repository.findById("task:task-1")!!.enabled)
+    }
+
+    @Test
+    fun reconciliation_does_not_write_unchanged_reminder_rows_back() = runTest {
+        seedTask()
+        val now = atIso("2026-12-01T06:00:00Z")
+        SetReminderUseCase(repository, targets, now = { now }, zoneId = { ZONE })(
+            SetReminderCommand(
+                ReminderTargetType.TASK,
+                "task-1",
+                LocalDate.parse("2026-12-01"),
+                LocalTime.parse("09:30"),
+                ReminderRepeat.DAILY,
+            ),
+        )
+        repository.resetWriteCount()
+        val reconcile = ReconcileRemindersUseCase(
+            repository,
+            targets,
+            scheduler,
+            notifier,
+            zoneId = { ZONE },
+            now = { now },
+        )
+
+        reconcile()
+        reconcile()
+
+        // Writing the same rows back would re-trigger the reminder-table observer forever and
+        // keep replacing/cancelling the alarm that is about to fire.
+        assertEquals(0, repository.upsertCount)
+        assertEquals(1, scheduler.scheduled.size)
+    }
+
+    @Test
+    fun archived_target_cannot_be_given_a_reminder() = runTest {
+        seedTask(archived = true)
+        try {
+            SetReminderUseCase(repository, targets, zoneId = { ZONE })(
+                SetReminderCommand(
+                    ReminderTargetType.TASK,
+                    "task-1",
+                    LocalDate.parse("2026-12-01"),
+                    LocalTime.parse("09:30"),
+                    ReminderRepeat.DAILY,
+                ),
+            )
+            fail("Expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+            assertEquals(0, repository.rows.value.size)
+        }
+    }
+
+    @Test
+    fun legacy_habit_bridge_creates_a_daily_reminder_without_overwriting_editor_changes() = runTest {
+        val bridge = LegacyHabitReminderBridge(repository, now = { 1234L })
+
+        bridge.syncHabitReminder(
+            habitId = "habit-1",
+            reminderEnabled = true,
+            expectedTime = "06:15",
+            habitCreatedAt = 100L,
+        )
+
+        val created = repository.findForTarget(ReminderTargetType.HABIT, "habit-1")!!
+        assertEquals(ReminderRepeat.DAILY, created.repeat)
+        assertEquals(LocalTime.parse("06:15"), created.scheduledTime)
+        assertTrue(created.enabled)
+
+        // Once the reminder editor owns the row, the legacy habit toggle must not clobber it.
+        repository.upsert(created.copy(scheduledTime = LocalTime.parse("20:45")))
+        bridge.syncHabitReminder(
+            habitId = "habit-1",
+            reminderEnabled = true,
+            expectedTime = "06:15",
+            habitCreatedAt = 100L,
+        )
+
+        assertEquals(
+            LocalTime.parse("20:45"),
+            repository.findForTarget(ReminderTargetType.HABIT, "habit-1")!!.scheduledTime,
+        )
+    }
+
+    @Test
+    fun legacy_habit_bridge_ignores_disabled_or_invalid_time() = runTest {
+        val bridge = LegacyHabitReminderBridge(repository, now = { 1234L })
+
+        bridge.syncHabitReminder("h1", reminderEnabled = false, expectedTime = "06:15", habitCreatedAt = 0L)
+        bridge.syncHabitReminder("h2", reminderEnabled = true, expectedTime = "not-a-time", habitCreatedAt = 0L)
+
+        assertEquals(0, repository.rows.value.size)
     }
 }

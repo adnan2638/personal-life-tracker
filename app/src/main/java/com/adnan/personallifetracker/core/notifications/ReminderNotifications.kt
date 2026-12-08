@@ -16,6 +16,7 @@ import com.adnan.personallifetracker.R
 import com.adnan.personallifetracker.core.domain.reminder.Reminder
 import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationContent
 import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationTarget
+import com.adnan.personallifetracker.core.scheduling.ReminderLog
 import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -126,8 +127,19 @@ class AndroidReminderNotifier @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .build()
 
+        ReminderLog.d(
+            "Notification posting attempted: id=${reminder.id}, " +
+                "notificationId=$notificationId, channel=$channel",
+        )
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }.onSuccess {
+            ReminderLog.d("Notification posted: id=${reminder.id}, notificationId=$notificationId")
+        }.onFailure { error ->
+            ReminderLog.e(
+                "Notification post failed: id=${reminder.id}, notificationId=$notificationId",
+                error,
+            )
         }
     }
 }

@@ -41,4 +41,5 @@ sealed interface AppDestination {
     data object DataSafety : AppDestination { override val route = "settings/data-safety" }
     data object WhatsNew : AppDestination { override val route = "settings/whats-new" }
     data object Reminders : AppDestination { override val route = "settings/reminders" }
+    data object AppUpdate : AppDestination { override val route = "settings/app-update" }
 }

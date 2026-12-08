@@ -13,8 +13,8 @@ android {
         applicationId = "com.adnan.personallifetracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes { release { isMinifyEnabled = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
@@ -32,6 +32,9 @@ dependencies {
     implementation(libs.hilt.android); ksp(libs.hilt.compiler); implementation(libs.hilt.navigation.compose)
     implementation(libs.androidx.room.runtime); implementation(libs.androidx.room.ktx); ksp(libs.androidx.room.compiler); implementation(libs.androidx.datastore.preferences); implementation(libs.androidx.work.runtime.ktx)
     testImplementation(libs.junit); testImplementation(libs.kotlinx.coroutines.test)
+    // GitHubReleaseJsonParser uses org.json (provided by Android at runtime); JVM unit tests
+    // need the real implementation because the android.jar stub throws "not mocked".
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.junit); androidTestImplementation(libs.androidx.espresso.core); androidTestImplementation(platform(libs.androidx.compose.bom)); androidTestImplementation(libs.androidx.compose.ui)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

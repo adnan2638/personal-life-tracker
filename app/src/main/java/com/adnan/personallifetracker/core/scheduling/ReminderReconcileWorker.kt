@@ -43,9 +43,13 @@ class ReminderReconcileWorker(
             applicationContext,
             ReminderWorkerEntryPoint::class.java,
         )
-        entryPoint.reconcileRemindersUseCase()()
+        val report = entryPoint.reconcileRemindersUseCase()()
+        ReminderLog.d("Periodic reconcile: ${report.summary}")
         Result.success()
-    }.getOrElse { Result.retry() }
+    }.getOrElse { error ->
+        ReminderLog.w("Periodic reconcile failed; will retry", error)
+        Result.retry()
+    }
 
     companion object {
         const val UNIQUE_WORK_NAME = "reminder_reconcile_periodic"

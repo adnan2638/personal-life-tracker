@@ -47,7 +47,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Focused Calm Precision Settings index giving access to Local Data & Safety and What's New.
+ * Focused Calm Precision Settings index giving access to Reminders, Local Data & Safety,
+ * What's New, and the manual GitHub Releases update check.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +56,7 @@ fun SettingsRoute(
     onOpenDataSafety: () -> Unit,
     onOpenWhatsNew: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenAppUpdate: () -> Unit,
     onBack: () -> Unit,
     viewModel: DataSafetyViewModel = hiltViewModel(),
 ) {
@@ -116,6 +118,19 @@ fun SettingsRoute(
                     "Release notes and recent updates"
                 },
                 onClick = onOpenWhatsNew,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            SettingsActionRow(
+                title = "Check for updates",
+                subtitle = if (state.appVersionName.isNotBlank()) {
+                    "Compare version ${state.appVersionName} with the newest GitHub release"
+                } else {
+                    "Compare this build with the newest GitHub release"
+                },
+                onClick = onOpenAppUpdate,
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = AppSpacing.lg),
