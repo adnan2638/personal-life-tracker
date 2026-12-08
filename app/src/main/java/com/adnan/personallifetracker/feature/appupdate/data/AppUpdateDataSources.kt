@@ -44,7 +44,7 @@ class GitHubReleaseSource @Inject constructor() : LatestReleaseSource {
 
     override suspend fun fetchLatestRelease(): AvailableRelease {
         val payload = fetch()
-        return parseLatestStableRelease(payload)
+        return GitHubReleaseJsonParser.parseLatestStableRelease(payload)
     }
 
     private suspend fun fetch(): String = withContext(Dispatchers.IO) {
