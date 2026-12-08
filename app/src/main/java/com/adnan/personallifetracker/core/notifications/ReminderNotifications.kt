@@ -53,6 +53,14 @@ class ReminderNotificationChannels @Inject constructor(
                 description = "Scheduled check-ins for your habits"
                 setShowBadge(true)
             },
+            NotificationChannel(
+                CHANNEL_POMODORO,
+                "Pomodoro timer",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Completion alerts for Pomodoro focus and break sessions"
+                setShowBadge(true)
+            },
         )
         channels.forEach { manager.createNotificationChannel(it) }
     }
@@ -60,6 +68,7 @@ class ReminderNotificationChannels @Inject constructor(
     companion object {
         const val CHANNEL_TASK_REMINDERS = "reminders_tasks"
         const val CHANNEL_HABIT_REMINDERS = "reminders_habits"
+        const val CHANNEL_POMODORO = "pomodoro_sessions"
     }
 }
 

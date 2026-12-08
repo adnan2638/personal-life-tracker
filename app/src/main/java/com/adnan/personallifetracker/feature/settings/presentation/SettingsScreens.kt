@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,11 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.adnan.personallifetracker.core.designsystem.theme.AppSpacing
+import com.adnan.personallifetracker.feature.profile.presentation.ProfileViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -59,8 +63,55 @@ fun SettingsRoute(
     onOpenAppUpdate: () -> Unit,
     onBack: () -> Unit,
     viewModel: DataSafetyViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val profileState by profileViewModel.state.collectAsState()
+    var showEditNameDialog by remember { mutableStateOf(false) }
+
+    if (showEditNameDialog) {
+        var draftName by remember(profileState.profile.name) {
+            mutableStateOf(profileState.profile.name.orEmpty())
+        }
+        var localError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showEditNameDialog = false },
+            title = { Text("Edit Profile Name") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = {
+                        draftName = it
+                        localError = null
+                    },
+                    label = { Text("Your name") },
+                    singleLine = true,
+                    isError = localError != null,
+                    supportingText = localError?.let { msg -> { Text(msg) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = draftName.trim()
+                        if (trimmed.isEmpty()) {
+                            localError = "Name cannot be blank"
+                        } else {
+                            profileViewModel.saveName(trimmed) { showEditNameDialog = false }
+                        }
+                    },
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditNameDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -83,6 +134,19 @@ fun SettingsRoute(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            SettingsSectionHeader("PROFILE")
+            SettingsActionRow(
+                title = "Display Name",
+                subtitle = profileState.profile.name ?: "Not set — tap to personalize greetings",
+                onClick = { showEditNameDialog = true },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            Spacer(Modifier.height(AppSpacing.lg))
+
             SettingsSectionHeader("REMINDERS")
             SettingsActionRow(
                 title = "Reminders & Notifications",

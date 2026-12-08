@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       Batch 8 reminder permissions.
@@ -28,6 +29,15 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+    </queries>
 
     <!--
       GAP-028: themed adaptive launcher icon (cream completion-ring/check on brand teal).
@@ -45,6 +55,11 @@
         <!-- Fires a single scheduled reminder; not exported, only our own PendingIntents reach it. -->
         <receiver
             android:name=".core.scheduling.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Fires when a Pomodoro focus or break session reaches its scheduled end time. -->
+        <receiver
+            android:name=".core.scheduling.PomodoroAlarmReceiver"
             android:exported="false" />
 
         <!--

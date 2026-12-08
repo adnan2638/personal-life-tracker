@@ -98,8 +98,7 @@ private class FakeTargetRepository : ReminderTargetRepository {
     override suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot? = tasks[targetId]
 
     override suspend fun loadHabitTarget(targetId: String): ReminderTargetSnapshot? = habits[targetId]
-
-    override fun observeTargetChanges(): Flow<Unit> = emptyFlow()
+override fun observeTargetChanges(): Flow<Unit> = emptyFlow()
 }
 
 private class FakeScheduler : ReminderAlarmScheduler {

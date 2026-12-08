@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,11 +53,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.adnan.personallifetracker.core.designsystem.theme.AppSpacing
 import com.adnan.personallifetracker.core.designsystem.theme.LocalSemanticColors
 import com.adnan.personallifetracker.core.domain.schedule.DailyScheduleSummary
 import com.adnan.personallifetracker.core.domain.schedule.DerivedItemState
 import com.adnan.personallifetracker.feature.habits.domain.Habit
+import com.adnan.personallifetracker.feature.profile.domain.GreetingFormatter
 import com.adnan.personallifetracker.feature.tasks.domain.model.CompletionTiming
 import com.adnan.personallifetracker.feature.tasks.domain.model.Task
 import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
@@ -67,6 +71,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +79,8 @@ fun TodayRoute(
     onTask: (String) -> Unit,
     onHabit: (String) -> Unit,
     onSeeAll: (String) -> Unit = {},
+    onOpenPomodoro: () -> Unit = {},
+    onOpenQuran: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: TodayViewModel = hiltViewModel(),
@@ -117,6 +124,8 @@ fun TodayRoute(
             onTaskClick = onTask,
             onHabitClick = onHabit,
             onSeeAll = onSeeAll,
+            onOpenPomodoro = onOpenPomodoro,
+            onOpenQuran = onOpenQuran,
             onOpenSettings = if (onBack == null) onOpenSettings else null,
             onStartTask = viewModel::startTask,
             onCompleteTask = viewModel::completeTask,
@@ -133,6 +142,8 @@ fun TodayScreen(
     onTaskClick: (String) -> Unit = {},
     onHabitClick: (String) -> Unit = {},
     onSeeAll: (String) -> Unit = {},
+    onOpenPomodoro: () -> Unit = {},
+    onOpenQuran: () -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
     onStartTask: (String) -> Unit = {},
     onCompleteTask: (String) -> Unit = {},
@@ -152,7 +163,19 @@ fun TodayScreen(
     val todayDate = remember(state.date) {
         runCatching { LocalDate.parse(state.date) }.getOrDefault(LocalDate.now())
     }
-    val greeting = remember { greetingForHour(LocalTime.now().hour) }
+    var currentHour by remember { androidx.compose.runtime.mutableIntStateOf(LocalTime.now().hour) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        currentHour = LocalTime.now().hour
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentHour = LocalTime.now().hour
+            delay(60_000L)
+        }
+    }
+    val greeting = remember(currentHour, state.userName) {
+        GreetingFormatter.formatGreeting(currentHour, state.userName)
+    }
     val formattedDate = remember(todayDate) {
         todayDate.format(DateTimeFormatter.ofPattern("EEEE · d MMMM", Locale.getDefault()))
     }
@@ -267,6 +290,48 @@ fun TodayScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
+        }
+
+        // ── Daily Focus & Tilawat Summary ─────────────────────────────────────
+        item {
+            Spacer(Modifier.height(AppSpacing.xl))
+            Text(
+                text = "Focus & Tilawat",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(AppSpacing.xs))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPomodoro)
+                    .padding(vertical = AppSpacing.md),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Pomodoro Focus", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "${state.pomodoroSummary.completedFocusSessions} sessions · ${state.pomodoroSummary.totalFocusMinutes} min",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenQuran)
+                    .padding(vertical = AppSpacing.md),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Quran Tilawat", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "${state.quranCompletedCount} / ${state.quranTotalCount} Surahs today",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -657,12 +722,6 @@ private fun CompletionCircleControl(
             }
         }
     }
-}
-
-private fun greetingForHour(hour: Int): String = when (hour) {
-    in 5..11 -> "Good morning,"
-    in 12..16 -> "Good afternoon,"
-    else -> "Good evening,"
 }
 
 private fun buildTaskTimeLabel(task: Task): String? {

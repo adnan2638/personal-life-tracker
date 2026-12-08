@@ -36,6 +36,11 @@ sealed interface AppDestination {
     data object HabitDetails : AppDestination { override val route = "habits/{habitId}" }
     data object EditHabit : AppDestination { override val route = "habits/{habitId}/edit" }
 
+    // Track sub-modules
+    data object Pomodoro : AppDestination { override val route = "track/pomodoro" }
+    data object Wellbeing : AppDestination { override val route = "track/wellbeing" }
+    data object Quran : AppDestination { override val route = "track/quran" }
+
     // Settings, Data Safety & What's New destinations
     data object Settings : AppDestination { override val route = "settings" }
     data object DataSafety : AppDestination { override val route = "settings/data-safety" }

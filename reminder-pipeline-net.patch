@@ -1,0 +1,628 @@
+diff --git a/app/src/main/java/com/adnan/personallifetracker/PersonalLifeTrackerApplication.kt b/app/src/main/java/com/adnan/personallifetracker/PersonalLifeTrackerApplication.kt
+index 1134b47..15de927 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/PersonalLifeTrackerApplication.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/PersonalLifeTrackerApplication.kt
+@@ -1,6 +1,7 @@
+ package com.adnan.personallifetracker
+ 
+ import android.app.Application
++import com.adnan.personallifetracker.core.scheduling.ReminderLog
+ import com.adnan.personallifetracker.core.scheduling.ReminderStartupCoordinator
+ import dagger.hilt.android.HiltAndroidApp
+ import javax.inject.Inject
+@@ -14,6 +15,7 @@ class PersonalLifeTrackerApplication : Application() {
+         super.onCreate()
+         // Re-derives every reminder alarm from Room and enqueues the periodic health check.
+         // Reminders are derived from stored state only; nothing here infers user activity.
++        ReminderLog.d("Application started; initializing reminder scheduler")
+         reminderStartupCoordinator.start()
+     }
+ }
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/domain/reminder/ReminderRequestCodes.kt b/app/src/main/java/com/adnan/personallifetracker/core/domain/reminder/ReminderRequestCodes.kt
+new file mode 100644
+index 0000000..f76e843
+--- /dev/null
++++ b/app/src/main/java/com/adnan/personallifetracker/core/domain/reminder/ReminderRequestCodes.kt
+@@ -0,0 +1,15 @@
++package com.adnan.personallifetracker.core.domain.reminder
++
++/**
++ * Stable PendingIntent request codes for reminders.
++ *
++ * Kept as pure Kotlin (no Android types) so the "same reminder always maps to the same alarm
++ * slot" invariant can be unit-tested without a device. The namespace offset keeps reminder
++ * request codes away from unrelated PendingIntents in the app.
++ */
++object ReminderRequestCodes {
++    private const val REQUEST_CODE_BASE = 10_000
++
++    fun forReminder(reminderId: String): Int =
++        (REQUEST_CODE_BASE + reminderId.hashCode()) and 0x7FFFFFFF
++}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/notifications/ReminderNotifications.kt b/app/src/main/java/com/adnan/personallifetracker/core/notifications/ReminderNotifications.kt
+index a184a5f..97bab3a 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/core/notifications/ReminderNotifications.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/core/notifications/ReminderNotifications.kt
+@@ -16,6 +16,7 @@ import com.adnan.personallifetracker.R
+ import com.adnan.personallifetracker.core.domain.reminder.Reminder
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationContent
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationTarget
++import com.adnan.personallifetracker.core.scheduling.ReminderLog
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
+ import dagger.hilt.android.qualifiers.ApplicationContext
+ import javax.inject.Inject
+@@ -126,8 +127,19 @@ class AndroidReminderNotifier @Inject constructor(
+             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+             .build()
+ 
++        ReminderLog.d(
++            "Notification posting attempted: id=${reminder.id}, " +
++                "notificationId=$notificationId, channel=$channel",
++        )
+         runCatching {
+             NotificationManagerCompat.from(context).notify(notificationId, notification)
++        }.onSuccess {
++            ReminderLog.d("Notification posted: id=${reminder.id}, notificationId=$notificationId")
++        }.onFailure { error ->
++            ReminderLog.e(
++                "Notification post failed: id=${reminder.id}, notificationId=$notificationId",
++                error,
++            )
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/AndroidReminderAlarmScheduler.kt b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/AndroidReminderAlarmScheduler.kt
+index d0b4590..e515175 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/AndroidReminderAlarmScheduler.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/AndroidReminderAlarmScheduler.kt
+@@ -8,6 +8,8 @@ import android.os.Build
+ import com.adnan.personallifetracker.core.domain.reminder.Reminder
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderAlarmScheduler
+ import dagger.hilt.android.qualifiers.ApplicationContext
++import java.time.Instant
++import java.time.ZoneId
+ import javax.inject.Inject
+ import javax.inject.Singleton
+ 
+@@ -21,16 +23,15 @@ object ReminderAlarmContract {
+     const val EXTRA_TARGET_TYPE = "extra_target_type"
+     const val EXTRA_TARGET_ID = "extra_target_id"
+ 
+-    /** Request-code namespace offset so reminder ids never collide with other PendingIntents. */
+-    private const val REQUEST_CODE_BASE = 10_000
+-
+     /**
+-     * Stable positive request code per reminder. Masking the hash keeps it in a safe range for
+-     * `PendingIntent` while remaining deterministic across process restarts (so cancel always
+-     * targets the same alarm that schedule created).
++     * Stable positive request code per reminder. Delegates to the pure-Kotlin
++     * [com.adnan.personallifetracker.core.domain.reminder.ReminderRequestCodes] so the mapping
++     * is deterministic across process restarts (cancel always targets the alarm that schedule
++     * created) and can be unit-tested without Android.
+      */
+     fun requestCodeFor(reminderId: String): Int =
+-        (REQUEST_CODE_BASE + reminderId.hashCode()) and 0x7FFFFFFF
++        com.adnan.personallifetracker.core.domain.reminder.ReminderRequestCodes
++            .forReminder(reminderId)
+ 
+     fun intentFor(context: Context, reminder: Reminder): Intent =
+         Intent(context, ReminderAlarmReceiver::class.java).apply {
+@@ -74,22 +75,42 @@ class AndroidReminderAlarmScheduler @Inject constructor(
+     }
+ 
+     override fun schedule(reminder: Reminder, triggerAtMillis: Long) {
+-        val manager = alarmManager ?: return
++        val manager = alarmManager
++        if (manager == null) {
++            ReminderLog.e("Cannot schedule reminder ${reminder.id}: AlarmManager unavailable")
++            return
++        }
+         val pendingIntent = alarmPendingIntent(reminder, PendingIntent.FLAG_UPDATE_CURRENT)
+-            ?: return
++        if (pendingIntent == null) {
++            ReminderLog.e("Cannot schedule reminder ${reminder.id}: PendingIntent unavailable")
++            return
++        }
+ 
+         val exact = canScheduleExactAlarms()
++        val localTime = Instant.ofEpochMilli(triggerAtMillis).atZone(ZoneId.systemDefault())
++        ReminderLog.d(
++            "Scheduling reminder id=${reminder.id} at $localTime " +
++                "(triggerAt=$triggerAtMillis, exact=$exact)",
++        )
+         try {
+             if (exact) {
+                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+             } else {
+                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+             }
+-        } catch (_: SecurityException) {
++            ReminderLog.d("Reminder scheduled: id=${reminder.id}, exact=$exact")
++        } catch (error: SecurityException) {
+             // Exact-alarm permission can be revoked between the check and the call.
++            ReminderLog.w("Exact alarm rejected for ${reminder.id}; falling back to inexact", error)
+             runCatching {
+                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
++            }.onSuccess {
++                ReminderLog.d("Reminder scheduled (inexact fallback): id=${reminder.id}")
++            }.onFailure { fallbackError ->
++                ReminderLog.e("Inexact fallback failed for ${reminder.id}", fallbackError)
+             }
++        } catch (error: Throwable) {
++            ReminderLog.e("Failed to schedule reminder ${reminder.id}", error)
+         }
+     }
+ 
+@@ -110,6 +131,7 @@ class AndroidReminderAlarmScheduler @Inject constructor(
+         if (pendingIntent != null) {
+             manager.cancel(pendingIntent)
+             pendingIntent.cancel()
++            ReminderLog.d("Reminder cancelled: id=$reminderId, requestCode=$requestCode")
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderLog.kt b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderLog.kt
+new file mode 100644
+index 0000000..ff9e08a
+--- /dev/null
++++ b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderLog.kt
+@@ -0,0 +1,26 @@
++package com.adnan.personallifetracker.core.scheduling
++
++import android.util.Log
++
++/**
++ * Single log tag for the reminder pipeline.
++ *
++ * The tag is intentionally stable so a device log can be filtered with
++ * `adb logcat -s PLTReminders` while tracing:
++ * requested -> scheduled -> alarm received -> notification posted.
++ */
++internal object ReminderLog {
++    private const val TAG = "PLTReminders"
++
++    fun d(message: String) {
++        Log.d(TAG, message)
++    }
++
++    fun w(message: String, error: Throwable? = null) {
++        if (error == null) Log.w(TAG, message) else Log.w(TAG, message, error)
++    }
++
++    fun e(message: String, error: Throwable? = null) {
++        if (error == null) Log.e(TAG, message) else Log.e(TAG, message, error)
++    }
++}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReceivers.kt b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReceivers.kt
+index 3292a25..fc7be06 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReceivers.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReceivers.kt
+@@ -3,15 +3,15 @@ package com.adnan.personallifetracker.core.scheduling
+ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+-import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
+-import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
+-import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
+-import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
+-import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationText
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderRepeat
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderRules
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
++import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
++import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
++import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
++import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
++import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
+ import dagger.hilt.android.AndroidEntryPoint
+ import java.time.ZoneId
+ import javax.inject.Inject
+@@ -38,15 +38,26 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
+     @Inject lateinit var targetRepository: ReminderTargetRepository
+     @Inject lateinit var notifier: ReminderNotifier
+     @Inject lateinit var recordDelivery: RecordReminderDeliveryUseCase
++    @Inject lateinit var reconcileReminders: ReconcileRemindersUseCase
+ 
+     override fun onReceive(context: Context, intent: Intent) {
+-        if (intent.action != ReminderAlarmContract.ACTION_FIRE_REMINDER) return
+-        val reminderId = intent.getStringExtra(ReminderAlarmContract.EXTRA_REMINDER_ID) ?: return
++        if (intent.action != ReminderAlarmContract.ACTION_FIRE_REMINDER) {
++            ReminderLog.w("Ignoring unexpected broadcast action=${intent.action}")
++            return
++        }
++        val reminderId = intent.getStringExtra(ReminderAlarmContract.EXTRA_REMINDER_ID)
++        if (reminderId == null) {
++            ReminderLog.w("Alarm received without a reminder id")
++            return
++        }
++        ReminderLog.d("Alarm received: id=$reminderId")
+ 
+         val pendingResult = goAsync()
+         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+             try {
+                 deliver(reminderId)
++            } catch (error: Throwable) {
++                ReminderLog.e("Alarm delivery failed: id=$reminderId", error)
+             } finally {
+                 pendingResult.finish()
+             }
+@@ -56,13 +67,22 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
+     private suspend fun deliver(reminderId: String) {
+         val firedAt = System.currentTimeMillis()
+         val zone = ZoneId.systemDefault()
+-        val reminder = reminderRepository.findById(reminderId) ?: return
+-        if (!reminder.enabled) return
++        val reminder = reminderRepository.findById(reminderId)
++        if (reminder == null) {
++            ReminderLog.w("Alarm dropped: reminder no longer exists: id=$reminderId")
++            return
++        }
++        if (!reminder.enabled) {
++            ReminderLog.d("Alarm dropped: reminder disabled: id=$reminderId")
++            return
++        }
+         if (!ReminderRules.shouldDeliver(reminder, firedAt, zone)) {
+             // Stale alarm (e.g. fired while the device was off): do not mislead the user, but do
+             // advance DAILY state so the next occurrence is scheduled instead of repeating.
++            ReminderLog.d("Alarm dropped as stale: id=$reminderId, firedAt=$firedAt")
+             if (reminder.repeat == ReminderRepeat.DAILY) {
+                 recordDelivery(reminderId, firedAt)
++                reconcileReminders()
+             }
+             return
+         }
+@@ -72,10 +92,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
+             ReminderTargetType.HABIT -> targetRepository.loadHabitTarget(reminder.targetId)
+         }
+         if (target == null) {
++            ReminderLog.d("Alarm dropped: target missing: id=$reminderId")
+             reminderRepository.deleteById(reminderId)
+             return
+         }
+-        if (!ReminderRules.isTargetEligible(reminder.targetType, target.archived, target.completed)) return
++        if (!ReminderRules.isTargetEligible(reminder.targetType, target.archived, target.completed)) {
++            ReminderLog.d(
++                "Alarm dropped: target ineligible: id=$reminderId, " +
++                    "archived=${target.archived}, completed=${target.completed}",
++            )
++            // The target observer normally handles this; reconcile here as a safety net so the
++            // stale alarm cannot remain registered.
++            reconcileReminders()
++            return
++        }
+ 
+         if (notifier.areNotificationsAllowed()) {
+             notifier.show(
+@@ -87,9 +117,18 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
+                     targetDetail = target.detail,
+                 ),
+             )
++        } else {
++            ReminderLog.w("Notification skipped: notifications are blocked: id=$reminderId")
+         }
+ 
+-        recordDelivery(reminderId, firedAt)
++        val advanced = recordDelivery(reminderId, firedAt)
++        ReminderLog.d(
++            "Delivery recorded: id=$reminderId, repeat=${reminder.repeat}, " +
++                "nextDate=${advanced?.scheduledDate}",
++        )
++        // Do not rely solely on the reminder-table observer to arm the next DAILY occurrence:
++        // the process may be reclaimed as soon as this broadcast finishes.
++        reconcileReminders()
+     }
+ }
+ 
+@@ -106,11 +145,14 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
+     override fun onReceive(context: Context, intent: Intent) {
+         val action = intent.action ?: return
+         if (action !in RESCHEDULE_ACTIONS) return
++        ReminderLog.d("Reschedule broadcast received: action=$action")
+ 
+         val pendingResult = goAsync()
+         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+             try {
+                 reconcile()
++            } catch (error: Throwable) {
++                ReminderLog.e("Reschedule after $action failed", error)
+             } finally {
+                 pendingResult.finish()
+             }
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReconcileWorker.kt b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReconcileWorker.kt
+index cca3f50..7e8154b 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReconcileWorker.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderReconcileWorker.kt
+@@ -43,9 +43,13 @@ class ReminderReconcileWorker(
+             applicationContext,
+             ReminderWorkerEntryPoint::class.java,
+         )
+-        entryPoint.reconcileRemindersUseCase()()
++        val report = entryPoint.reconcileRemindersUseCase()()
++        ReminderLog.d("Periodic reconcile: ${report.summary}")
+         Result.success()
+-    }.getOrElse { Result.retry() }
++    }.getOrElse { error ->
++        ReminderLog.w("Periodic reconcile failed; will retry", error)
++        Result.retry()
++    }
+ 
+     companion object {
+         const val UNIQUE_WORK_NAME = "reminder_reconcile_periodic"
+diff --git a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderStartupCoordinator.kt b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderStartupCoordinator.kt
+index b60d026..be96019 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderStartupCoordinator.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/core/scheduling/ReminderStartupCoordinator.kt
+@@ -4,25 +4,27 @@ import android.content.Context
+ import com.adnan.personallifetracker.feature.reminders.domain.PruneOrphanedRemindersUseCase
+ import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
++import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
+ import dagger.hilt.android.qualifiers.ApplicationContext
+ import javax.inject.Inject
+ import javax.inject.Singleton
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+-import kotlinx.coroutines.flow.drop
+ import kotlinx.coroutines.launch
+ 
+ /**
+  * Keeps platform alarms in sync with stored reminder state.
+  *
+- * Two triggers, one authority ([ReconcileRemindersUseCase]):
++ * Three triggers, one authority ([ReconcileRemindersUseCase]):
+  *  1. every app start (covers force-stop recovery, upgrades, and OS alarm loss),
+- *  2. every change to the `reminder` table (covers edits, cancellation, and completion/archive
+- *     side effects that make a target ineligible).
++ *  2. every change to the `reminder` table (covers edits, cancellation, and delivery state),
++ *  3. every change to the task/habit tables (covers completion, deletion, and archive, which
++ *     make a reminder ineligible even though its own row did not change).
+  *
+- * Because both paths funnel through the same idempotent reconciliation, there is exactly one
+- * scheduling system in the app.
++ * Because every path funnels through the same idempotent reconciliation, there is exactly one
++ * scheduling system in the app. Reconciliation never writes reminder rows, so these observers
++ * cannot feed back into an endless scheduling loop.
+  */
+ @Singleton
+ class ReminderStartupCoordinator @Inject constructor(
+@@ -30,6 +32,7 @@ class ReminderStartupCoordinator @Inject constructor(
+     private val reconcileReminders: ReconcileRemindersUseCase,
+     private val pruneOrphaned: PruneOrphanedRemindersUseCase,
+     private val reminderRepository: ReminderRepository,
++    private val targetRepository: ReminderTargetRepository,
+ ) {
+     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+ 
+@@ -38,15 +41,28 @@ class ReminderStartupCoordinator @Inject constructor(
+         ReminderReconcileWorker.enqueue(context)
+         scope.launch {
+             runCatching { pruneOrphaned() }
+-            runCatching { reconcileReminders() }
++                .onFailure { ReminderLog.w("Orphan prune failed", it) }
++            reconcile("startup")
+         }
+         scope.launch {
+-            // `drop(1)` skips the initial Room emit so startup does not reconcile twice.
+-            reminderRepository.observeAll()
+-                .drop(1)
+-                .collect {
+-                    runCatching { reconcileReminders() }
+-                }
++            // The initial emission is intentionally reconciled too: it closes the small window
++            // where a reminder could be written between the startup pass and this collector.
++            reminderRepository.observeAll().collect { reconcile("reminder-table-change") }
+         }
++        scope.launch {
++            targetRepository.observeTargetChanges().collect { reconcile("target-change") }
++        }
++    }
++
++    private suspend fun reconcile(reason: String) {
++        runCatching { reconcileReminders() }
++            .onSuccess { report ->
++                ReminderLog.d(
++                    "Reconcile ($reason): ${report.summary}, " +
++                        "exact=${report.exactAlarmsAllowed}, " +
++                        "notifications=${report.notificationsAllowed}",
++                )
++            }
++            .onFailure { ReminderLog.e("Reconcile ($reason) failed", it) }
+     }
+ }
+diff --git a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/ReminderRepositoryImpl.kt b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/ReminderRepositoryImpl.kt
+index 3d284a6..181b18b 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/ReminderRepositoryImpl.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/ReminderRepositoryImpl.kt
+@@ -12,6 +12,7 @@ import com.adnan.personallifetracker.feature.tasks.data.local.TaskDao
+ import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.flow.merge
+ 
+ /**
+  * Room-backed reminder storage.
+@@ -113,6 +114,12 @@ class RoomReminderTargetRepository(
+             completed = false,
+         )
+     }
++
++    override fun observeTargetChanges(): Flow<Unit> =
++        merge(
++            taskDao.observeActive().map { Unit },
++            habitDao.observeActive().map { Unit },
++        )
+ }
+ 
+ /**
+diff --git a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/local/ReminderEntities.kt b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/local/ReminderEntities.kt
+index e99a174..bce58d6 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/local/ReminderEntities.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/data/local/ReminderEntities.kt
+@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.Flow
+  * configuration — it never stores task/habit business state, and it is never written by a
+  * notification delivery (delivery updates `lastFiredAt` only).
+  *
+- * `targetArchived` / `targetCompleted` are denormalized eligibility caches maintained by the
+- * reminder layer during reconciliation; they exist so the status screen can explain *why* a
+- * reminder is paused without the reminders feature depending on task/habit DAOs.
++ * `targetArchived` / `targetCompleted` are denormalized eligibility snapshots retained for
++ * backup compatibility. Live eligibility is always derived from the task/habit tables during
++ * reconciliation, so these columns are never allowed to become a second source of truth.
+  */
+ @Entity(
+     tableName = "reminder",
+diff --git a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderContracts.kt b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderContracts.kt
+index 4252993..be3969c 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderContracts.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderContracts.kt
+@@ -39,6 +39,16 @@ data class ReminderTargetSnapshot(
+ interface ReminderTargetRepository {
+     suspend fun loadTaskTarget(targetId: String): ReminderTargetSnapshot?
+     suspend fun loadHabitTarget(targetId: String): ReminderTargetSnapshot?
++
++    /**
++     * Emits whenever the set or contents of reminder-eligible targets may have changed.
++     *
++     * The scheduling layer uses this to cancel alarms as soon as a task is completed/deleted or
++     * a habit is archived, instead of waiting for the next app start or periodic health check.
++     * Implementations must be side-effect free; reconciliation remains the only scheduling
++     * authority.
++     */
++    fun observeTargetChanges(): Flow<Unit>
+ }
+ 
+ /**
+diff --git a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderUseCases.kt b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderUseCases.kt
+index 704647b..4055b2b 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderUseCases.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/domain/ReminderUseCases.kt
+@@ -213,15 +213,15 @@ class ReconcileRemindersUseCase(
+ 
+             if (nextAt == null) {
+                 alarmScheduler.cancel(reminder.id)
+-                // Persist the eligibility cache so the status screen can explain the pause,
+-                // without rewriting the reminder's configured date/time.
+-                reminderRepository.upsert(reminder)
+                 if (reminder.enabled) cancelled++ else skipped++
+             } else {
+                 alarmScheduler.schedule(reminder, nextAt)
+-                reminderRepository.upsert(reminder)
+                 scheduled++
+             }
++            // Deliberately no reminder-row write here. Reconciliation derives alarms from the
++            // stored state; writing the same row back would re-trigger the reminder-table
++            // observer and create an endless schedule/write loop (which also kept cancelling a
++            // due alarm the instant its trigger time arrived).
+         }
+ 
+         return ReminderSyncReport(
+diff --git a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/presentation/ReminderViewModel.kt b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/presentation/ReminderViewModel.kt
+index 055f62c..5813530 100644
+--- a/app/src/main/java/com/adnan/personallifetracker/feature/reminders/presentation/ReminderViewModel.kt
++++ b/app/src/main/java/com/adnan/personallifetracker/feature/reminders/presentation/ReminderViewModel.kt
+@@ -4,9 +4,11 @@ import android.content.Context
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.adnan.personallifetracker.core.domain.reminder.Reminder
++import com.adnan.personallifetracker.core.domain.reminder.ReminderRules
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderStatus
+ import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
+ import com.adnan.personallifetracker.core.notifications.ReminderPermissionState
++import com.adnan.personallifetracker.core.scheduling.ReminderLog
+ import com.adnan.personallifetracker.core.scheduling.ReminderReconcileWorker
+ import com.adnan.personallifetracker.feature.reminders.domain.DeleteReminderUseCase
+ import com.adnan.personallifetracker.feature.reminders.domain.ObserveReminderStatusUseCase
+@@ -14,6 +16,7 @@ import com.adnan.personallifetracker.feature.reminders.domain.ReconcileReminders
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderAlarmScheduler
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderRepository
+ import com.adnan.personallifetracker.feature.reminders.domain.ReminderSyncReport
++import com.adnan.personallifetracker.feature.reminders.domain.ReminderTargetRepository
+ import com.adnan.personallifetracker.feature.reminders.domain.SetReminderEnabledUseCase
+ import com.adnan.personallifetracker.feature.reminders.domain.SetReminderCommand
+ import com.adnan.personallifetracker.feature.reminders.domain.SetReminderUseCase
+@@ -58,6 +61,7 @@ class ReminderViewModel @Inject constructor(
+     private val observeStatus: ObserveReminderStatusUseCase,
+     private val reconcileReminders: ReconcileRemindersUseCase,
+     private val alarmScheduler: ReminderAlarmScheduler,
++    private val targetRepository: ReminderTargetRepository,
+     @ApplicationContext private val context: Context,
+ ) : ViewModel() {
+ 
+@@ -84,6 +88,19 @@ class ReminderViewModel @Inject constructor(
+             val nowMillis = System.currentTimeMillis()
+             val zone = java.time.ZoneId.systemDefault()
+             val statuses = reminders.map { reminder ->
++                val target = runCatching {
++                    when (reminder.targetType) {
++                        ReminderTargetType.TASK -> targetRepository.loadTaskTarget(reminder.targetId)
++                        ReminderTargetType.HABIT -> targetRepository.loadHabitTarget(reminder.targetId)
++                    }
++                }.getOrNull()
++                val eligible = target?.let {
++                    ReminderRules.isTargetEligible(
++                        reminder.targetType,
++                        targetArchived = it.archived,
++                        targetCompleted = it.completed,
++                    )
++                } ?: false
+                 ReminderStatus(
+                     targetType = reminder.targetType,
+                     targetId = reminder.targetId,
+@@ -91,10 +108,10 @@ class ReminderViewModel @Inject constructor(
+                     enabled = reminder.enabled,
+                     repeat = reminder.repeat,
+                     scheduledLabel = reminder.formattedSchedule(),
+-                    nextTriggerAtMillis = com.adnan.personallifetracker.core.domain.reminder.ReminderRules
++                    nextTriggerAtMillis = ReminderRules
+                         .nextTriggerAt(reminder, nowMillis, zone),
+                     lastFiredAt = reminder.lastFiredAt,
+-                    targetEligible = true,
++                    targetEligible = eligible,
+                     notificationsAllowed = permissions.notificationsGranted,
+                     exactAlarmsAllowed = permissions.exactAlarmsGranted,
+                 )
+@@ -159,6 +176,11 @@ class ReminderViewModel @Inject constructor(
+         onDone: () -> Unit = {},
+     ) {
+         viewModelScope.launch {
++            ReminderLog.d(
++                "Reminder requested: type=$targetType, targetId=$targetId, " +
++                    "enabled=${draft.enabled}, repeat=${draft.repeat}, " +
++                    "date=${draft.date}, time=${draft.time}",
++            )
+             val outcome = runCatching {
+                 if (!draft.enabled && !draft.isPersisted) {
+                     // Nothing was ever configured: nothing to write.
+@@ -167,8 +189,9 @@ class ReminderViewModel @Inject constructor(
+                 }
+                 if (!draft.enabled) {
+                     setEnabled(targetType, targetId, false)
++                    ReminderLog.d("Reminder disabled: type=$targetType, targetId=$targetId")
+                 } else {
+-                    setReminder(
++                    val saved = setReminder(
+                         SetReminderCommand(
+                             targetType = targetType,
+                             targetId = targetId,
+@@ -178,11 +201,16 @@ class ReminderViewModel @Inject constructor(
+                             enabled = true,
+                         ),
+                     )
++                    ReminderLog.d("Reminder persisted: id=${saved.id}")
+                 }
+                 runCatching { reconcileReminders() }
++                    .onFailure { ReminderLog.e("Reconcile after save failed", it) }
+                 onDone()
+             }
+-            outcome.onFailure { _error.value = it.message }
++            outcome.onFailure {
++                ReminderLog.e("Reminder save failed: type=$targetType, targetId=$targetId", it)
++                _error.value = it.message
++            }
+         }
+     }
+ 

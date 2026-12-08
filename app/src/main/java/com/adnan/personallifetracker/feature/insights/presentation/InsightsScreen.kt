@@ -41,11 +41,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.adnan.personallifetracker.core.designsystem.theme.AppSpacing
 import com.adnan.personallifetracker.core.designsystem.theme.LocalSemanticColors
 import com.adnan.personallifetracker.feature.insights.domain.InsightsAnalytics
 import com.adnan.personallifetracker.feature.insights.domain.InsightsReport
 import com.adnan.personallifetracker.feature.insights.domain.WeekDayInsight
+import com.adnan.personallifetracker.feature.wellbeing.domain.UsagePermissionStatus
+import com.adnan.personallifetracker.feature.wellbeing.domain.WellbeingAnalytics
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -56,6 +60,9 @@ fun InsightsRoute(
     viewModel: InsightsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshWellbeing()
+    }
     Scaffold(
         topBar = { TopAppBar(title = { Text("Insights") }) },
     ) { padding ->
@@ -143,8 +150,51 @@ fun InsightsScreen(
                 }
             }
         }
+
+        // ── Pomodoro Focus Statistics ─────────────────────────────────────
+            item {
+                Spacer(Modifier.height(AppSpacing.xl))
+                SectionLabel("Pomodoro focus")
+                MetricLine(
+                    title = "Selected day focus",
+                    value = "${state.pomodoroSummary.daySessions} sessions · ${state.pomodoroSummary.dayMinutes} min",
+                    valueColor = MaterialTheme.colorScheme.primary,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                MetricLine(
+                    title = "This week focus",
+                    value = "${state.pomodoroSummary.weekSessions} sessions · ${state.pomodoroSummary.weekMinutes} min",
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // ── Digital Wellbeing Summary ─────────────────────────────────────
+            item {
+                Spacer(Modifier.height(AppSpacing.xl))
+                SectionLabel("Digital wellbeing")
+                val wb = state.wellbeingSnapshot
+                when {
+                    wb == null -> SupportingText("Loading usage statistics…")
+                    wb.permissionStatus == UsagePermissionStatus.DENIED -> {
+                        SupportingText("Grant Usage Access in Track → Digital Wellbeing to see tracked foreground app usage.")
+                    }
+                    else -> {
+                        MetricLine(
+                            title = "Today's tracked app usage",
+                            value = WellbeingAnalytics.formatDuration(wb.todaySummary.totalTrackedForegroundMillis),
+                            valueColor = MaterialTheme.colorScheme.primary,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        MetricLine(
+                            title = "7-day tracked app usage",
+                            value = WellbeingAnalytics.formatDuration(wb.weeklyOverview.totalTrackedForegroundMillis),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+        }
     }
-}
 
 @Composable
 private fun DateSelector(

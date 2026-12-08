@@ -40,6 +40,10 @@ import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
 import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
+import com.adnan.personallifetracker.feature.pomodoro.presentation.PomodoroRoute
+import com.adnan.personallifetracker.feature.profile.presentation.ProfileOnboardingDialog
+import com.adnan.personallifetracker.feature.profile.presentation.ProfileViewModel
+import com.adnan.personallifetracker.feature.quran.presentation.QuranRoute
 import com.adnan.personallifetracker.feature.reminders.presentation.ReminderCenterRoute
 import com.adnan.personallifetracker.feature.settings.presentation.DataSafetyRoute
 import com.adnan.personallifetracker.feature.settings.presentation.SettingsRoute
@@ -47,6 +51,7 @@ import com.adnan.personallifetracker.feature.tasks.presentation.TaskDetailsRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TaskFormRoute
 import com.adnan.personallifetracker.feature.tasks.presentation.TasksRoute
 import com.adnan.personallifetracker.feature.today.presentation.TodayRoute
+import com.adnan.personallifetracker.feature.wellbeing.presentation.WellbeingRoute
 import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewDialog
 import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewRoute
 import com.adnan.personallifetracker.feature.whatsnew.presentation.WhatsNewViewModel
@@ -69,6 +74,7 @@ private val topLevelRoutes = TopLevelTab.entries.map { it.destination.route }.to
 fun PersonalLifeTrackerNavHost(
     whatsNewViewModel: WhatsNewViewModel = hiltViewModel(),
     appUpdateViewModel: AppUpdateViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel(),
     /** Route requested by a reminder notification tap (consumed once). */
     externalDeepLinkRoute: String? = null,
     onExternalDeepLinkHandled: () -> Unit = {},
@@ -85,12 +91,14 @@ fun PersonalLifeTrackerNavHost(
     LaunchedEffect(Unit) {
         appUpdateViewModel.runLaunchCheckOnce()
     }
+    val profileState by profileViewModel.state.collectAsState()
 
     // A reminder notification tap opens the owning Task or Habit. Routes are validated against
     // the destination list so a malformed intent extra can never crash navigation.
     LaunchedEffect(externalDeepLinkRoute) {
         val route = externalDeepLinkRoute?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         val isKnown = route == AppDestination.Reminders.route ||
+            route == AppDestination.Pomodoro.route ||
             route.startsWith("tasks/") ||
             route.startsWith("habits/")
         if (isKnown) {
@@ -111,6 +119,13 @@ fun PersonalLifeTrackerNavHost(
             release = release,
             onDownload = appUpdateViewModel::openDownloadFromLaunchPrompt,
             onDismiss = appUpdateViewModel::dismissLaunchPrompt,
+        )
+    }
+
+    if (profileState.shouldShowOnboarding && whatsNewState.releaseToShow == null) {
+        ProfileOnboardingDialog(
+            error = profileState.error,
+            onSaveName = { profileViewModel.saveName(it) },
         )
     }
 
@@ -166,6 +181,8 @@ fun PersonalLifeTrackerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenPomodoro = { navController.navigate(AppDestination.Pomodoro.route) },
+                    onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
                     onOpenSettings = {
                         navController.navigate(AppDestination.Settings.route) {
                             launchSingleTop = true
@@ -195,12 +212,24 @@ fun PersonalLifeTrackerNavHost(
             composable(AppDestination.Track.route) {
                 TrackRoute(
                     onOpenHabits = { navController.navigate(AppDestination.Habits.route) },
+                    onOpenPomodoro = { navController.navigate(AppDestination.Pomodoro.route) },
+                    onOpenWellbeing = { navController.navigate(AppDestination.Wellbeing.route) },
+                    onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
                     onOpenSettings = {
                         navController.navigate(AppDestination.Settings.route) {
                             launchSingleTop = true
                         }
                     },
                 )
+            }
+            composable(AppDestination.Pomodoro.route) {
+                PomodoroRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Wellbeing.route) {
+                WellbeingRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Quran.route) {
+                QuranRoute(onBack = { navController.popBackStack() })
             }
             composable(AppDestination.Goals.route) {
                 GoalsRoute(

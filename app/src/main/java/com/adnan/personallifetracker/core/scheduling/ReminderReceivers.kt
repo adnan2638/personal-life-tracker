@@ -7,6 +7,11 @@ import com.adnan.personallifetracker.core.domain.reminder.ReminderNotificationTe
 import com.adnan.personallifetracker.core.domain.reminder.ReminderRepeat
 import com.adnan.personallifetracker.core.domain.reminder.ReminderRules
 import com.adnan.personallifetracker.core.domain.reminder.ReminderTargetType
+import com.adnan.personallifetracker.feature.pomodoro.domain.CompletePomodoroIfDueUseCase
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroAlarmScheduler
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroNotifier
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroRepository
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroStatus
 import com.adnan.personallifetracker.feature.reminders.domain.ReconcileRemindersUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.RecordReminderDeliveryUseCase
 import com.adnan.personallifetracker.feature.reminders.domain.ReminderNotifier
@@ -141,6 +146,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 class ReminderRescheduleReceiver : BroadcastReceiver() {
 
     @Inject lateinit var reconcile: ReconcileRemindersUseCase
+    @Inject lateinit var pomodoroRepository: PomodoroRepository
+    @Inject lateinit var pomodoroAlarmScheduler: PomodoroAlarmScheduler
+    @Inject lateinit var pomodoroNotifier: PomodoroNotifier
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -151,11 +159,27 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 reconcile()
+                reconcilePomodoroTimer()
             } catch (error: Throwable) {
                 ReminderLog.e("Reschedule after $action failed", error)
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    private suspend fun reconcilePomodoroTimer() {
+        val timer = pomodoroRepository.getTimerState()
+        if (timer.status != PomodoroStatus.RUNNING) return
+        val endAt = timer.endAtMillis ?: return
+        if (System.currentTimeMillis() >= endAt) {
+            CompletePomodoroIfDueUseCase(
+                repository = pomodoroRepository,
+                alarmScheduler = pomodoroAlarmScheduler,
+                notifier = pomodoroNotifier,
+            ).invoke(forceFromAlarm = false)
+        } else {
+            pomodoroAlarmScheduler.schedule(endAt, timer.sessionType)
         }
     }
 

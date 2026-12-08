@@ -11,6 +11,12 @@ import com.adnan.personallifetracker.feature.habits.domain.Habit
 import com.adnan.personallifetracker.feature.habits.domain.HabitRepository
 import com.adnan.personallifetracker.feature.habits.domain.ObserveActiveHabits
 import com.adnan.personallifetracker.feature.habits.domain.UndoHabitCompletion
+import com.adnan.personallifetracker.feature.pomodoro.domain.ObservePomodoroDailySummaryUseCase
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroDailySummary
+import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroRepository
+import com.adnan.personallifetracker.feature.profile.domain.ProfileRepository
+import com.adnan.personallifetracker.feature.quran.domain.ObserveQuranOverviewUseCase
+import com.adnan.personallifetracker.feature.quran.domain.QuranRepository
 import com.adnan.personallifetracker.feature.tasks.domain.model.Task
 import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
 import com.adnan.personallifetracker.feature.tasks.domain.repository.TaskRepository
@@ -32,6 +38,7 @@ import kotlinx.coroutines.launch
  */
 data class TodayUiState(
     val date: String = LocalDate.now().toString(),
+    val userName: String? = null,
     val summary: DailyScheduleSummary = DailyScheduleSummary(
         date = LocalDate.now().toString(),
         totalTasks = 0,
@@ -50,6 +57,13 @@ data class TodayUiState(
     val todayTasks: List<Task> = emptyList(),
     val taskDerivedStates: Map<String, DerivedItemState> = emptyMap(),
     val activeHabits: List<Habit> = emptyList(),
+    val pomodoroSummary: PomodoroDailySummary = PomodoroDailySummary(
+        date = LocalDate.now().toString(),
+        completedFocusSessions = 0,
+        totalFocusMinutes = 0,
+    ),
+    val quranCompletedCount: Int = 0,
+    val quranTotalCount: Int = 3,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -58,24 +72,40 @@ data class TodayUiState(
 class TodayViewModel @Inject constructor(
     taskRepository: TaskRepository,
     habitRepository: HabitRepository,
+    profileRepository: ProfileRepository,
+    pomodoroRepository: PomodoroRepository,
+    quranRepository: QuranRepository,
 ) : ViewModel() {
 
     private val observeDailySchedule = ObserveDailyScheduleUseCase(taskRepository, habitRepository)
     private val observeTodayTasks = ObserveTodayTasksUseCase(taskRepository)
     private val observeActiveHabits = ObserveActiveHabits(habitRepository)
+    private val observePomodoroSummary = ObservePomodoroDailySummaryUseCase(pomodoroRepository)
+    private val observeQuranOverview = ObserveQuranOverviewUseCase(quranRepository)
     private val startTask = StartTaskUseCase(taskRepository)
     private val completeTask = CompleteTaskUseCase(taskRepository)
     private val completeHabit = CompleteHabit(habitRepository)
     private val undoHabitCompletion = UndoHabitCompletion(habitRepository)
 
     private val _error = MutableStateFlow<String?>(null)
+    private val todayStr = LocalDate.now().toString()
+
+    private val extraSummariesFlow = combine(
+        profileRepository.observeProfile(),
+        observePomodoroSummary(todayStr),
+        observeQuranOverview(historyDays = 0),
+    ) { profile, pomodoro, quran ->
+        Triple(profile.name, pomodoro, quran.todayPlan)
+    }
 
     val state: StateFlow<TodayUiState> = combine(
         observeDailySchedule(),
         observeTodayTasks(),
         observeActiveHabits(),
+        extraSummariesFlow,
         _error,
-    ) { snapshot, tasks, habits, error ->
+    ) { snapshot, tasks, habits, extra, error ->
+        val (userName, pomodoroSummary, quranToday) = extra
         val sortedTasks = tasks.sortedWith(
             compareBy<Task, Long?>(nullsLast()) { it.startAt ?: it.deadlineAt }
                 .then(compareByDescending { it.priority })
@@ -96,12 +126,16 @@ class TodayViewModel @Inject constructor(
 
         TodayUiState(
             date = snapshot.date,
+            userName = userName,
             summary = snapshot.summary,
             heroTask = nextHeroTask,
             heroDerivedState = nextHeroTask?.let { derivedByTaskId[it.id] },
             todayTasks = sortedTasks,
             taskDerivedStates = derivedByTaskId,
             activeHabits = sortedHabits,
+            pomodoroSummary = pomodoroSummary,
+            quranCompletedCount = quranToday.completedCount,
+            quranTotalCount = quranToday.totalCount,
             isLoading = false,
             error = error,
         )
