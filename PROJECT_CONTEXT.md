@@ -8,7 +8,7 @@ The product is not a generic scorekeeper: analytics must represent actual measur
 
 ## Current project status
 
-Phase 1A (Task foundation), Phase 1B (Task UI), the Habit vertical slice, Today/Plan/Track/Insights tabs, Goals Management (Batch 7A), What's New + Data Safety (Batch 7B), and the Reliable Reminder & Notification System (Batch 8) are implemented in source. The application includes Room-backed tasks, task categories, habits, habit completion histories, and goals (Room schema v5), reminder configuration, plus DataStore-backed release-note version tracking and offline local JSON backup/restore via Android's Storage Access Framework. Reminders use `AlarmManager` scheduling, two notification channels, boot/time-change receivers, and a `WorkManager` reconciliation worker. Note that Batches 7A, 7B, and 8 were authored in an environment without a JDK or Android SDK, so Gradle compilation and automated test execution remain pending on a configured machine.
+Phase 1A (Task foundation), Phase 1B (Task UI), the Habit vertical slice, Today/Plan/Track/Insights tabs, Goals Management (Batch 7A), What's New + Data Safety (Batch 7B), the Reliable Reminder & Notification System (Batch 8), and the GitHub Releases Update Check (Batch 9) are implemented in source. The application includes Room-backed tasks, task categories, habits, habit completion histories, and goals (Room schema v5), reminder configuration, plus DataStore-backed release-note version tracking and offline local JSON backup/restore via Android's Storage Access Framework. Reminders use `AlarmManager` scheduling, two notification channels, boot/time-change receivers, and a `WorkManager` reconciliation worker. Note that Batches 7A, 7B, and 8 were authored in an environment without a JDK or Android SDK, so Gradle compilation and automated test execution remain pending on a configured machine.
 
 ## Current MVP phase
 
@@ -125,6 +125,8 @@ The application uses Navigation Compose with the following destinations defined 
 - `settings`: Settings index (reachable from the Today header and Track top bar) linking to Data Safety and What's New.
 - `settings/data-safety`: Local Data & Safety screen showing on-device record counts, local-only storage guarantees, manual JSON backup export, and validated atomic restore with confirmation.
 - `settings/whats-new`: Release notes archive for installed and prior app versions.
+- `settings/app-update`: Manual "Check for updates" against the newest public GitHub release, with
+  release notes, an optional launch prompt for multi-release jumps, and browser-based download.
 - `settings/reminders`: All task and habit reminders with delivery-permission state, per-reminder
   enable/disable and cancellation, and a manual "re-check reminders now" action.
 - Notification taps deep-link to `tasks/{taskId}` or `habits/{habitId}`.

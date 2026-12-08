@@ -15,6 +15,13 @@
       maxSdkVersion boundaries so exactly one applies per platform version. When exact alarms are
       unavailable the scheduler degrades to an inexact alarm instead of dropping the reminder.
     -->
+    <!--
+      The GitHub Releases update check is the only feature that uses the network. It is
+      user-initiated from Settings (plus at most one quiet launch check per day), fetches public
+      release metadata only, and sends nothing about the user or their local records.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission

@@ -28,6 +28,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateLaunchDialog
+import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateRoute
+import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateViewModel
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
 import com.adnan.personallifetracker.feature.goals.presentation.GoalDetailsRoute
 import com.adnan.personallifetracker.feature.goals.presentation.GoalFormRoute
@@ -65,6 +68,7 @@ private val topLevelRoutes = TopLevelTab.entries.map { it.destination.route }.to
 @Composable
 fun PersonalLifeTrackerNavHost(
     whatsNewViewModel: WhatsNewViewModel = hiltViewModel(),
+    appUpdateViewModel: AppUpdateViewModel = hiltViewModel(),
     /** Route requested by a reminder notification tap (consumed once). */
     externalDeepLinkRoute: String? = null,
     onExternalDeepLinkHandled: () -> Unit = {},
@@ -74,6 +78,13 @@ fun PersonalLifeTrackerNavHost(
     val currentDestination = navBackStackEntry?.destination
     val showBottomBar = currentDestination?.route in topLevelRoutes
     val whatsNewState by whatsNewViewModel.state.collectAsState()
+    val appUpdateState by appUpdateViewModel.state.collectAsState()
+
+    // At most one silent, non-blocking update check per process/day. It fails quietly; only the
+    // manual "Check for updates" screen reports errors.
+    LaunchedEffect(Unit) {
+        appUpdateViewModel.runLaunchCheckOnce()
+    }
 
     // A reminder notification tap opens the owning Task or Habit. Routes are validated against
     // the destination list so a malformed intent extra can never crash navigation.
@@ -92,6 +103,14 @@ fun PersonalLifeTrackerNavHost(
         WhatsNewDialog(
             releaseNote = releaseNote,
             onDismiss = whatsNewViewModel::dismiss,
+        )
+    }
+
+    appUpdateState.launchPromptRelease?.let { release ->
+        AppUpdateLaunchDialog(
+            release = release,
+            onDownload = appUpdateViewModel::openDownloadFromLaunchPrompt,
+            onDismiss = appUpdateViewModel::dismissLaunchPrompt,
         )
     }
 
@@ -323,6 +342,11 @@ fun PersonalLifeTrackerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenAppUpdate = {
+                        navController.navigate(AppDestination.AppUpdate.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -333,6 +357,11 @@ fun PersonalLifeTrackerNavHost(
             }
             composable(AppDestination.WhatsNew.route) {
                 WhatsNewRoute(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(AppDestination.AppUpdate.route) {
+                AppUpdateRoute(
                     onBack = { navController.popBackStack() },
                 )
             }
