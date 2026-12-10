@@ -48,12 +48,14 @@ jobs:
           ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug 2>&1 | tee build-stable.log
           echo "stable_build=$?" >> ci-exits.txt
           mkdir -p artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-stable-debug.apk || true
+          echo "--- stable apk outputs ---" | tee -a build-stable.log
+          find app/build/outputs/apk -name "*.apk" 2>/dev/null | sort | tee -a build-stable.log
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-stable-debug.apk 2>/dev/null || true
 
       - name: Verify stable build keeps Deep Focus disabled
         continue-on-error: true
         run: |
-          python3 verify_gating.py stable | tee gating-stable.log
+          python3 scripts/verify_gating.py stable | tee gating-stable.log
           echo "gating_stable=$?" >> ci-exits.txt
 
       # Personal configuration: -PPERSONAL_BUILD=true -> flag true, Deep Focus enabled.
@@ -63,7 +65,9 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --console=plain -PPERSONAL_BUILD=true assembleDebug 2>&1 | tee build-personal.log
           echo "personal_build=$?" >> ci-exits.txt
-          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-personal-debug.apk || true
+          echo "--- personal apk outputs ---" | tee -a build-personal.log
+          find app/build/outputs/apk -name "*.apk" 2>/dev/null | sort | tee -a build-personal.log
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-personal-debug.apk 2>/dev/null || true
 
       - name: Verify personal build enables Deep Focus
         continue-on-error: true
@@ -74,17 +78,25 @@ jobs:
       - name: Summarize test results
         if: always()
         run: |
-          python3 summarize_tests.py >> ci-exits.txt || true
+          echo "--- test-results tree ---"
+          find app/build/test-results -type f 2>/dev/null | sort || true
+          python3 scripts/summarize_tests.py >> ci-exits.txt || true
           cat ci-exits.txt
+
+      - name: Stage artifacts for upload
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find app/build/test-results -name "*.xml" 2>/dev/null | while read -r f; do cp --parents "$f" artifacts/test-results/ 2>/dev/null || true; done
+          echo "--- staged artifacts ---"
+          find artifacts -type f 2>/dev/null | sort || true
 
       - name: Upload APKs and test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-outputs
-          path: |
-            artifacts/*.apk
-            app/build/test-results/**/*.xml
+          path: artifacts/
           if-no-files-found: warn
 
       - name: Fail if any step failed
