@@ -86,20 +86,29 @@ class ObserveDailySurahUseCaseTest {
         assertEquals("completions preserved while OFF", 1, repo.observeAllCompletions().first().size)
         assertEquals("rolling anchor preserved while OFF", day1, repo.observeStartDate().first())
 
-        // Toggle back ON days later: same anchor, same rolling logic, history intact.
-        val laterDay = day1.plusDays(84)
+        // Toggle back ON within the 7-day history window: day 1's plan is still reported
+        // with its completion, proving the history survived the OFF period.
         prefs.setEnabled(true)
+        val withinWindowDay = day1.plusDays(3)
+        val resumedState = useCase(prefs, repo, withinWindowDay)().first()
+
+        assertTrue(resumedState.isEnabled)
+        val day1Plan = resumedState.overview!!.recentHistory.first { it.date == day1 }
+        assertTrue(day1Plan.entries.first { it.surah.number == 31 }.isCompleted)
+
+        // Much later: same anchor, same rolling logic. Day offset 84 wraps:
+        // 31 + 84 = 115 -> [1, 2, 3], proving the anchor never reset.
+        val laterDay = day1.plusDays(84)
         val onState = useCase(prefs, repo, laterDay)().first()
 
         assertTrue(onState.isEnabled)
-        // Day offset 84 wraps: 31 + 84 = 115 -> [1, 2, 3], proving the anchor never reset.
         assertEquals(listOf(1, 2, 3), onState.overview?.todayPlan?.entries?.map { it.surah.number })
         assertEquals(day1, repo.observeStartDate().first())
 
-        // Historical completion from day 1 is still reported.
-        val history = onState.overview!!.recentHistory
-        val day1Plan = history.first { it.date == day1 }
-        assertTrue(day1Plan.entries.first { it.surah.number == 31 }.isCompleted)
+        // recentHistory is only the trailing 7-day window, so day 1 (84 days back) is no
+        // longer listed — but the completion itself is still preserved in storage.
+        assertTrue(onState.overview!!.recentHistory.none { it.date == day1 })
+        assertEquals("day 1 completion survives re-enable", 1, repo.observeAllCompletions().first().size)
     }
 
     @Test

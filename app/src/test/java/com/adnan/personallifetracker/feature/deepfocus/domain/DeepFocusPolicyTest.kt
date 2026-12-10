@@ -165,7 +165,10 @@ class DeepFocusPolicyTest {
         val s = session(blocked = setOf(blockedApp) + essential)
 
         essential.forEach { pkg ->
-            assertFalse("essential must stay available: $pkg", DeepFocusPolicy.isEssentialSystemPackage(pkg, ownPackage))
+            assertTrue(
+                "essential must stay available: $pkg",
+                DeepFocusPolicy.isEssentialSystemPackage(pkg, ownPackage),
+            )
             assertFalse(
                 DeepFocusPolicy.shouldBlock(true, s, pkg, t0 + 1_000L, ownPackage),
             )
