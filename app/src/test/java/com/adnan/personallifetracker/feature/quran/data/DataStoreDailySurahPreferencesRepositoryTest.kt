@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,9 +35,17 @@ class DataStoreDailySurahPreferencesRepositoryTest {
         tempDir = Files.createTempDirectory("daily_surah_prefs_test").toFile()
     }
 
-    /** Simulates process death: every live DataStore scope is torn down before re-opening. */
-    private fun simulateProcessDeath() {
+    /**
+     * Simulates process death: cancels every live DataStore scope and then JOINS each
+     * scope's job so cancellation has fully completed. DataStore releases its per-file
+     * active-instance registration as part of scope-job completion (the exact mechanism the
+     * "multiple DataStores active for the same file" error points at), so joining — not just
+     * cancelling — makes reopening the same file deterministic instead of racing the
+     * asynchronous teardown on a loaded CI machine.
+     */
+    private suspend fun simulateProcessDeath() {
         activeScopes.forEach { scope -> scope.cancel() }
+        activeScopes.forEach { scope -> scope.coroutineContext.job.join() }
         activeScopes.clear()
     }
 
