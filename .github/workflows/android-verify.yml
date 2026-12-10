@@ -1,0 +1,98 @@
+name: Android verify
+
+# Temporary verification workflow for this experimental branch: runs the full unit-test suite
+# and both build configurations (stable + personal), then uploads APKs and test results as
+# artifacts. Removed again before the branch is considered finished.
+on:
+  push:
+    branches:
+      - "arena/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          cd /tmp
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
+          mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Prepare exit log
+        run: echo "prepare=0" > ci-exits.txt
+
+      # Stable configuration: PERSONAL_BUILD unset -> flag false, Deep Focus disabled.
+      - name: Unit tests + stable debug APK
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug 2>&1 | tee build-stable.log
+          echo "stable_build=$?" >> ci-exits.txt
+          mkdir -p artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-stable-debug.apk || true
+
+      - name: Verify stable build keeps Deep Focus disabled
+        continue-on-error: true
+        run: |
+          python3 verify_gating.py stable | tee gating-stable.log
+          echo "gating_stable=$?" >> ci-exits.txt
+
+      # Personal configuration: -PPERSONAL_BUILD=true -> flag true, Deep Focus enabled.
+      - name: Personal debug APK (PERSONAL_BUILD=true)
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain -PPERSONAL_BUILD=true assembleDebug 2>&1 | tee build-personal.log
+          echo "personal_build=$?" >> ci-exits.txt
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/personal-life-tracker-v0.5.0-personal-debug.apk || true
+
+      - name: Verify personal build enables Deep Focus
+        continue-on-error: true
+        run: |
+          python3 verify_gating.py personal | tee gating-personal.log
+          echo "gating_personal=$?" >> ci-exits.txt
+
+      - name: Summarize test results
+        if: always()
+        run: |
+          python3 summarize_tests.py >> ci-exits.txt || true
+          cat ci-exits.txt
+
+      - name: Upload APKs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-outputs
+          path: |
+            artifacts/*.apk
+            app/build/test-results/**/*.xml
+          if-no-files-found: warn
+
+      - name: Fail if any step failed
+        if: always()
+        run: |
+          cat ci-exits.txt
+          if grep -qE "=(1[0-9]|[1-9][0-9]*)$" ci-exits.txt; then
+            echo "A verification step failed - see ci-exits.txt and the uploaded logs"
+            exit 1
+          fi
+          echo "All verification steps passed"

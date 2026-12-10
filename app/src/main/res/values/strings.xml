@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Personal Life Tracker</string>
+
+    <!--
+      Shown by Android in Settings → Accessibility before the user enables the Deep Focus
+      service. Describes the service honestly: foreground package detection only, no content
+      retrieval, no data leaves the device.
+    -->
+    <string name="deep_focus_accessibility_description">Deep Focus uses this service only to detect which app is in the foreground while a Deep Focus session is running, so the block screen can appear for the apps you chose to block. It does not read screen content, text you type, passwords, or notifications, and nothing it sees ever leaves your device. You can turn it off at any time in Accessibility settings.</string>
 </resources>

@@ -1,0 +1,154 @@
+package com.adnan.personallifetracker.feature.deepfocus.domain
+
+/**
+ * Pure decision rules for Deep Focus — the single source of truth shared by the accessibility
+ * service (live blocking), the block screen (expiry), the settings UI (status), and the unit
+ * tests. No Android types, no clock of its own: every outcome is a pure function of its inputs.
+ *
+ * Safety invariants encoded here:
+ *  - A session blocks only inside its validated time window and never beyond the hard cap.
+ *  - Essential system surfaces (calls, SystemUI, Settings, launcher, package installer,
+ *    input methods) and this app's own package are NEVER blocked, so incoming calls, emergency
+ *    dialing, the notification shade, and Home always remain reachable.
+ *  - A stored session never survives a reboot ([sessionAfterReboot]) and is dropped whenever it
+ *    is invalid, so app restarts or reboots can never produce a permanent lockout.
+ */
+object DeepFocusPolicy {
+
+    /**
+     * Packages that are never blocked regardless of the user's selections. Kept as an explicit
+     * curated list (plus the launcher/IME heuristics below) so ordinary apps such as a browser
+     * the user deliberately blocks remain blockable.
+     */
+    val ESSENTIAL_PACKAGES: Set<String> = setOf(
+        // Framework / system server.
+        "android",
+        // Launchers — Home must always be an escape hatch.
+        "com.android.launcher",
+        "com.android.launcher2",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.miui.home",
+        "com.huawei.android.launcher",
+        "com.oneplus.launcher",
+        "com.oppo.launcher",
+        "com.vivo.launcher",
+        "com.bbk.launcher2",
+        "com.asus.launcher",
+        "com.lenovo.launcher",
+        "com.zte.mifavor.launcher",
+        "com.teslacoilsw.launcher",
+        "com.microsoft.launcher",
+        "org.adw.launcher",
+        "org.adw.launcher2",
+        "org.lineageos.trebuchet",
+        "com.anddoes.launcher",
+        "com.nothing.launcher",
+        // System UI: status bar, notification shade, recents, and the incoming-call screen.
+        "com.android.systemui",
+        // Settings, permission dialogs, and the package installer.
+        "com.android.settings",
+        "com.android.settings.intelligence",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.android.externalstorage",
+        "com.android.documentsui",
+        // Telecom and dialer: incoming/outgoing calls and emergency dialing.
+        "com.android.server.telecom",
+        "com.android.phone",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.android.incallui",
+        // Carrier emergency surfaces (STK can carry emergency alerts).
+        "com.android.stk",
+        "com.android.emergency",
+    )
+
+    private val IME_PACKAGES: Set<String> = setOf(
+        "com.google.android.inputmethod.latin",
+        "com.android.inputmethod.latin",
+        "com.android.keyboard",
+        "com.touchtype.swiftkey",
+        "com.samsung.android.honeyboard",
+        "com.sec.android.inputmethod",
+        "com.iflytek.inputmethod",
+        "com.baidu.input",
+        "com.sohu.inputmethod",
+        "com.hunantv.inputmethod",
+    )
+
+    /** True for this app's own package, curated essentials, and launcher-shaped packages. */
+    fun isEssentialSystemPackage(packageName: String, ownPackageName: String): Boolean {
+        if (packageName.isBlank()) return true
+        if (packageName == ownPackageName) return true
+        if (packageName in ESSENTIAL_PACKAGES) return true
+        return packageName.endsWith(".launcher") ||
+            packageName.endsWith(".launcher2") ||
+            packageName.endsWith(".launcher3")
+    }
+
+    /**
+     * Keyboards must never be blocked: covering the active input method would trap text entry.
+     * Conservative by design — segment or name based.
+     */
+    fun isLikelyInputMethod(packageName: String): Boolean {
+        if (packageName in IME_PACKAGES) return true
+        if (packageName.contains("inputmethod", ignoreCase = true)) return true
+        return packageName.split('.').any { it.equals("ime", ignoreCase = true) }
+    }
+
+    /**
+     * Returns the session only if it is structurally valid at [nowMillis]: both ends ordered,
+     * start not in the future (clock moved backwards ⇒ unblock rather than over-block), and
+     * duration within the hard cap. Anything else is treated as corrupt and never enforced.
+     */
+    fun sanitize(session: DeepFocusSession?, nowMillis: Long): DeepFocusSession? {
+        session ?: return null
+        if (session.endAtEpochMillis <= session.startedAtEpochMillis) return null
+        if (session.startedAtEpochMillis > nowMillis) return null
+        if (session.durationMillis > DeepFocusDuration.MAX_SESSION_MILLIS) return null
+        return session
+    }
+
+    fun isActive(session: DeepFocusSession?, nowMillis: Long): Boolean {
+        val valid = sanitize(session, nowMillis) ?: return false
+        return nowMillis >= valid.startedAtEpochMillis && nowMillis < valid.endAtEpochMillis
+    }
+
+    fun remainingMillis(session: DeepFocusSession?, nowMillis: Long): Long =
+        if (isActive(session, nowMillis)) {
+            sanitize(session, nowMillis)!!.endAtEpochMillis - nowMillis
+        } else {
+            0L
+        }
+
+    /**
+     * The one blocking decision. True only when every safety check passes: the master switch is
+     * ON, a valid session is running, the foreground package is on the user's blocked list,
+     * and it is neither whitelisted, essential, an input method, nor this app itself.
+     */
+    fun shouldBlock(
+        featureEnabled: Boolean,
+        session: DeepFocusSession?,
+        foregroundPackage: String,
+        nowMillis: Long,
+        ownPackageName: String,
+    ): Boolean {
+        if (!featureEnabled) return false
+        val valid = sanitize(session, nowMillis) ?: return false
+        if (nowMillis >= valid.endAtEpochMillis) return false
+        if (foregroundPackage.isBlank()) return false
+        // Whitelist always wins over the blocked list.
+        if (foregroundPackage in valid.allowedPackages) return false
+        if (isEssentialSystemPackage(foregroundPackage, ownPackageName)) return false
+        if (isLikelyInputMethod(foregroundPackage)) return false
+        return foregroundPackage in valid.blockedPackages
+    }
+
+    /** A stored session never survives a device reboot — a reboot can never lock the device. */
+    fun sessionAfterReboot(): DeepFocusSession? = null
+}
