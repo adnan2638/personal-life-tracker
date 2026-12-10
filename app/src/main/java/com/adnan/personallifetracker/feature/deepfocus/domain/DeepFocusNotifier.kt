@@ -1,7 +1,8 @@
 package com.adnan.personallifetracker.feature.deepfocus.domain
 
 /**
- * Ongoing session notification used as an always-available safety exit. Kept as an interface
+ * Ongoing session status notification ("active until …"). It intentionally offers no
+ * session-ending action — sessions end only at their scheduled time. Kept as an interface
  * so the domain and tests never touch the Android notification system.
  */
 interface DeepFocusNotifier {

@@ -2,12 +2,13 @@ package com.adnan.personallifetracker.feature.deepfocus.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAccessibilityStatus
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAppCatalog
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusDuration
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusNotifier
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPermissionSource
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPolicy
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
-import com.adnan.personallifetracker.feature.deepfocus.domain.EndDeepFocusSessionUseCase
 import com.adnan.personallifetracker.feature.deepfocus.domain.RevalidateDeepFocusSessionUseCase
 import com.adnan.personallifetracker.feature.deepfocus.domain.StartDeepFocusSessionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,7 +22,11 @@ import kotlinx.coroutines.launch
 
 data class DeepFocusUiState(
     val isLoading: Boolean = true,
-    /** Master switch: when OFF no session can start and any running session is ended. */
+    /**
+     * Master switch: when OFF no session can start and blocking is suspended. An already
+     * running session is never ended early by the switch — it keeps its clock and still
+     * expires automatically at its configured end time (full-session rule).
+     */
     val isEnabled: Boolean = false,
     val blockedPackages: Set<String> = emptySet(),
     val allowedPackages: Set<String> = emptySet(),
@@ -48,7 +53,6 @@ class DeepFocusViewModel @Inject constructor(
 
     // Use cases are plain domain objects built from the injected repository (repo convention).
     private val startSessionUseCase = StartDeepFocusSessionUseCase(repository)
-    private val endSessionUseCase = EndDeepFocusSessionUseCase(repository)
     private val accessibilityState = MutableStateFlow(permissionSource.accessibilityStatus())
     private val _error = MutableStateFlow<String?>(null)
     private val _message = MutableStateFlow<String?>(null)
@@ -67,7 +71,7 @@ class DeepFocusViewModel @Inject constructor(
             blockedLabels = config.blockedPackages.associateWith { appCatalog.labelFor(it) },
             allowedLabels = config.allowedPackages.associateWith { appCatalog.labelFor(it) },
             sessionEndAt = session?.endAtEpochMillis,
-            accessibilityEnabled = accessibility,
+            accessibilityEnabled = accessibility == DeepFocusAccessibilityStatus.ENABLED,
             error = error,
             message = message,
         )
@@ -79,8 +83,13 @@ class DeepFocusViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // App-restart cleanup: an expired or corrupt stored session is cleared at startup.
+            // App-restart / process-death cleanup: an expired or corrupt stored session is
+            // cleared at startup (a still-running session is preserved until its end time),
+            // and a stale status notification is dropped with it.
             runCatching { RevalidateDeepFocusSessionUseCase(repository)() }
+                .onSuccess { clearedStaleSession ->
+                    if (clearedStaleSession) notifier.cancelSessionNotification()
+                }
                 .onFailure { _error.value = it.message }
         }
         refreshPermissions()
@@ -96,10 +105,20 @@ class DeepFocusViewModel @Inject constructor(
             runCatching {
                 repository.setEnabled(enabled)
                 if (!enabled) {
-                    // Disabling the feature ends any running session immediately.
-                    endSessionUseCase()
+                    // Turning the feature off suspends blocking (the master switch always
+                    // wins) but never ends an active session early: the session keeps its
+                    // clock and still expires automatically at its configured end time.
                     notifier.cancelSessionNotification()
-                    _message.value = "Deep Focus off — any running session ended."
+                    _message.value = "Deep Focus off — blocking is suspended until you turn it back on."
+                } else {
+                    // Re-enable: resume the status notification if a session is still running.
+                    val session = repository.getSession()
+                    if (session != null &&
+                        DeepFocusPolicy.isActive(session, System.currentTimeMillis())
+                    ) {
+                        notifier.showSessionActive(session.endAtEpochMillis)
+                        _message.value = "Deep Focus on — a session is running until its scheduled end time."
+                    }
                 }
             }.onFailure { _error.value = it.message }
         }
@@ -111,16 +130,6 @@ class DeepFocusViewModel @Inject constructor(
                 val session = startSessionUseCase(duration)
                 notifier.showSessionActive(session.endAtEpochMillis)
                 _message.value = "Session started — apps stay blocked until the session ends."
-            }.onFailure { _error.value = it.message }
-        }
-    }
-
-    fun endSession() {
-        viewModelScope.launch {
-            runCatching {
-                endSessionUseCase()
-                notifier.cancelSessionNotification()
-                _message.value = "Session ended — apps are unblocked."
             }.onFailure { _error.value = it.message }
         }
     }

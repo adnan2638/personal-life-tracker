@@ -120,16 +120,13 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
-        <!-- End-session action attached to the ongoing Deep Focus notification. -->
-        <receiver
-            android:name=".feature.deepfocus.platform.DeepFocusEndSessionReceiver"
-            android:enabled="${deepFocusComponentsEnabled}"
-            android:exported="false" />
-
         <!--
-          A stored session never survives a reboot: BOOT_COMPLETED is a protected broadcast, so
-          this receiver must be exported; it only clears this app's own session state and never
-          reads any content. This guarantees a reboot can never leave the device locked.
+          Reboot recovery: BOOT_COMPLETED is a protected broadcast, so this receiver must be
+          exported; it only touches this app's own session state and never reads any content.
+          A session still inside its time window is preserved with its original end time
+          (full-session rule); an expired or corrupt one is cleared, so a reboot can never
+          leave the device locked. See DeepFocusReceivers.kt for the Android limitations on
+          resuming enforcement after a reboot.
         -->
         <receiver
             android:name=".feature.deepfocus.platform.DeepFocusBootReceiver"

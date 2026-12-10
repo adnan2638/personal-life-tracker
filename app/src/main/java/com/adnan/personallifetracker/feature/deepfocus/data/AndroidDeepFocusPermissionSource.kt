@@ -1,10 +1,10 @@
 package com.adnan.personallifetracker.feature.deepfocus.data
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
-import android.view.accessibility.AccessibilityServiceInfo
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAccessibilityStatus
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPermissionSource
 import com.adnan.personallifetracker.feature.deepfocus.platform.DeepFocusAccessibilityService

@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.lifecycleScope
 import com.adnan.personallifetracker.MainActivity
 import com.adnan.personallifetracker.core.designsystem.theme.PersonalLifeTrackerTheme
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusNotifier
@@ -20,15 +19,15 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
 
 /**
  * Full-screen block surface launched over a blocked app while a Deep Focus session is active.
  *
  * Safety model:
- *  - It closes itself as soon as the session ends — expired, ended from the notification or
- *    the settings screen, or cleared after a reboot — because it observes the stored session.
- *  - "End session now" is always available directly on this screen.
+ *  - It closes itself as soon as the session ends — expired (handled below) or cleared by
+ *    restart cleanup — because it observes the stored session.
+ *  - There is deliberately no early-end control here (or anywhere): a session always runs to
+ *    its scheduled end time.
  *  - Back simply returns to the underlying app; the accessibility service re-evaluates it, so
  *    backing out never bypasses the session.
  *  - It is excluded from recents and single-top, so repeated triggers never stack up.
@@ -59,8 +58,8 @@ class DeepFocusBlockActivity : ComponentActivity() {
                     }
                 }
 
-                // Observe the stored session: any form of session end (manual, expiry handled
-                // below, notification action, reboot cleanup) finishes this screen.
+                // Observe the stored session: any form of session end (expiry handled
+                // below, restart cleanup) finishes this screen.
                 LaunchedEffect(Unit) {
                     repository.observeSession().collect { session ->
                         sessionActive = session != null
@@ -87,15 +86,6 @@ class DeepFocusBlockActivity : ComponentActivity() {
                     DeepFocusBlockContent(
                         blockedLabel = blockedLabel,
                         remainingMillis = (sessionEndAt - nowMillis).coerceAtLeast(0L),
-                        onEndSession = {
-                            lifecycleScope.launch {
-                                runCatching {
-                                    repository.clearSession()
-                                    notifier.cancelSessionNotification()
-                                }
-                                finish()
-                            }
-                        },
                         onOpenSettings = { openDeepFocusSettings() },
                     )
                 }

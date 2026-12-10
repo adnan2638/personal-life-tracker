@@ -16,7 +16,6 @@ NS = "{http://schemas.android.com/apk/res/android}"
 COMPONENTS = (
     "DeepFocusAccessibilityService",
     "DeepFocusBlockActivity",
-    "DeepFocusEndSessionReceiver",
     "DeepFocusBootReceiver",
 )
 

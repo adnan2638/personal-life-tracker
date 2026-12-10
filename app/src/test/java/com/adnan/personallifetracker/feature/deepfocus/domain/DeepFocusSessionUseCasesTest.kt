@@ -4,14 +4,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Deep Focus session lifecycle through the use cases: start validation and snapshotting,
- * explicit end, app-restart revalidation, and the reboot clear that guarantees the device can
- * never come back up locked.
+ * app-restart / process-death revalidation, and reboot recovery that preserves a still-running
+ * session (full-session rule) while guaranteeing an expired one can never lock the device.
  */
 class DeepFocusSessionUseCasesTest {
 
@@ -62,22 +63,6 @@ class DeepFocusSessionUseCasesTest {
     }
 
     @Test
-    fun end_session_clears_state_and_is_idempotent() = runTest {
-        val repo = FakeDeepFocusRepository(
-            config = DeepFocusConfig(enabled = true, blockedPackages = blocked),
-        )
-        StartDeepFocusSessionUseCase(repo) { t0 }(DeepFocusDuration.MINUTES_30)
-
-        EndDeepFocusSessionUseCase(repo)()
-        assertNull(repo.getSession())
-        assertFalseBlocking(repo)
-
-        // Ending again (e.g. notification action double-tap) must be a safe no-op.
-        EndDeepFocusSessionUseCase(repo)()
-        assertNull(repo.getSession())
-    }
-
-    @Test
     fun app_restart_revalidation_clears_an_expired_session_but_keeps_a_running_one() = runTest {
         val repo = FakeDeepFocusRepository(
             config = DeepFocusConfig(enabled = true, blockedPackages = blocked),
@@ -85,28 +70,49 @@ class DeepFocusSessionUseCasesTest {
         StartDeepFocusSessionUseCase(repo) { t0 }(DeepFocusDuration.MINUTES_30)
 
         // Restart while the session is still running: it survives and keeps protecting.
-        RevalidateDeepFocusSessionUseCase(repo) { t0 + 60_000L }()
+        val clearedWhileRunning = RevalidateDeepFocusSessionUseCase(repo) { t0 + 60_000L }()
+        assertFalse("a running session must never be cleared by recovery", clearedWhileRunning)
         assertTrue(repo.getSession() != null)
 
         // Restart after the end time: the stale session is cleared, nothing can stay locked.
-        RevalidateDeepFocusSessionUseCase(repo) { t0 + 31 * 60_000L }()
+        val clearedAfterEnd = RevalidateDeepFocusSessionUseCase(repo) { t0 + 31 * 60_000L }()
+        assertTrue(clearedAfterEnd)
         assertNull(repo.getSession())
         assertFalseBlocking(repo)
     }
 
     @Test
-    fun reboot_clears_a_running_session_unconditionally() = runTest {
+    fun reboot_recovery_preserves_a_running_session_until_its_scheduled_end_time() = runTest {
         val repo = FakeDeepFocusRepository(
             config = DeepFocusConfig(enabled = true, blockedPackages = blocked),
         )
         StartDeepFocusSessionUseCase(repo) { t0 }(DeepFocusDuration.HOUR_4)
+        val endAt = t0 + DeepFocusDuration.HOUR_4.durationMillis
         assertTrue(repo.getSession() != null)
 
-        ClearDeepFocusSessionOnBootUseCase(repo)()
+        // Reboot mid-session: the session is preserved with its original end time — a
+        // reboot must not silently end a valid session early (full-session rule).
+        val clearedOnBoot = RevalidateDeepFocusSessionUseCase(repo) { t0 + 60_000L }()
+        assertFalse(clearedOnBoot)
+        assertEquals(endAt, repo.getSession()?.endAtEpochMillis)
+        assertTrue(
+            DeepFocusPolicy.shouldBlock(
+                repo.getConfig().enabled,
+                repo.getSession(),
+                blocked.first(),
+                t0 + 60_000L,
+                "com.adnan.personallifetracker",
+            ),
+        )
 
-        assertNull("reboot must never leave the device locked", repo.getSession())
+        // Device was powered off past the scheduled end time: the session ended on schedule,
+        // recovery clears it, and blocking decisions are all false — never a permanent lockout.
+        val clearedAfterEnd = RevalidateDeepFocusSessionUseCase(repo) { endAt + 1L }()
+        assertTrue(clearedAfterEnd)
+        assertNull(repo.getSession())
         assertFalseBlocking(repo)
-        // Configuration survives the reboot; only the session is dropped.
+
+        // Configuration survives the reboot; only stale session state is dropped.
         assertEquals(blocked, repo.getConfig().blockedPackages)
         assertTrue(repo.getConfig().enabled)
     }

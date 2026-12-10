@@ -10,8 +10,11 @@ package com.adnan.personallifetracker.feature.deepfocus.domain
  *  - Essential system surfaces (calls, SystemUI, Settings, launcher, package installer,
  *    input methods) and this app's own package are NEVER blocked, so incoming calls, emergency
  *    dialing, the notification shade, and Home always remain reachable.
- *  - A stored session never survives a reboot ([sessionAfterReboot]) and is dropped whenever it
- *    is invalid, so app restarts or reboots can never produce a permanent lockout.
+ *  - A stored session survives process death and reboot while it is still inside its
+ *    validated window (full-session rule: recovery never ends a running session early) and is
+ *    dropped whenever it is invalid, so restarts or reboots can neither extend a session nor
+ *    produce a permanent lockout. See DeepFocusReceivers.kt for the Android-side limits of
+ *    resuming enforcement after a reboot.
  */
 object DeepFocusPolicy {
 
@@ -148,7 +151,4 @@ object DeepFocusPolicy {
         if (isLikelyInputMethod(foregroundPackage)) return false
         return foregroundPackage in valid.blockedPackages
     }
-
-    /** A stored session never survives a device reboot — a reboot can never lock the device. */
-    fun sessionAfterReboot(): DeepFocusSession? = null
 }

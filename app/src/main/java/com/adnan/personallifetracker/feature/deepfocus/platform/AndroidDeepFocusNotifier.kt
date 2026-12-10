@@ -23,10 +23,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Ongoing low-priority notification shown while a session runs. It exists purely as a safety
- * exit: its "End session" action always works, even when the block screen is in front, and it
- * degrades silently when the notification permission is not granted (the block screen and the
- * app itself remain available as exits).
+ * Ongoing low-priority status notification shown while a session runs. It carries no
+ * session-ending action — there is no early exit anywhere: a session always runs to its
+ * scheduled end time, at which point the notification dismisses itself (setTimeoutAfter)
+ * alongside the session's automatic expiry. It degrades silently when the notification
+ * permission is not granted.
  */
 @Singleton
 class AndroidDeepFocusNotifier @Inject constructor(
@@ -34,6 +35,9 @@ class AndroidDeepFocusNotifier @Inject constructor(
 ) : DeepFocusNotifier {
 
     override fun showSessionActive(endAtEpochMillis: Long) {
+        val remainingMillis = endAtEpochMillis - System.currentTimeMillis()
+        // Already past the scheduled end time — the session is over; show nothing.
+        if (remainingMillis <= 0L) return
         if (!canPostNotifications()) return
         ensureChannel()
 
@@ -52,23 +56,19 @@ class AndroidDeepFocusNotifier @Inject constructor(
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val endSessionIntent = PendingIntent.getBroadcast(
-            context,
-            NOTIFICATION_ID + 1,
-            Intent(context, DeepFocusEndSessionReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_reminder)
             .setContentTitle("Deep Focus active")
-            .setContentText(if (endLabel.isEmpty()) "Apps stay blocked until you end the session." else "Apps stay blocked until $endLabel")
+            .setContentText(if (endLabel.isEmpty()) "Apps stay blocked until the session ends." else "Apps stay blocked until $endLabel")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .addAction(0, "End session", endSessionIntent)
+            // Self-dismiss exactly when the session's scheduled end time passes, even if the
+            // app process and the accessibility service are not running at that moment.
+            .setTimeoutAfter(remainingMillis)
             .build()
 
         runCatching {

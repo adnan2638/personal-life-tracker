@@ -4,6 +4,10 @@ package com.adnan.personallifetracker.feature.deepfocus.domain
  * Starts a new restriction session. Requires the master switch to be ON and snapshots the
  * current blocked/allowed sets into the session. The duration is capped by construction:
  * [DeepFocusDuration.durationMillis] never exceeds [DeepFocusDuration.MAX_SESSION_MILLIS].
+ *
+ * There is intentionally no use case for ending a session early: a session ends only at its
+ * configured completion time (or is dropped as invalid), which is what the full-session
+ * requirement demands.
  */
 class StartDeepFocusSessionUseCase(
     private val repository: DeepFocusRepository,
@@ -27,41 +31,23 @@ class StartDeepFocusSessionUseCase(
     }
 }
 
-/** Explicit emergency/manual exit: clears the session and returns the device to normal use. */
-class EndDeepFocusSessionUseCase(
-    private val repository: DeepFocusRepository,
-) {
-    suspend operator fun invoke() {
-        repository.clearSession()
-    }
-}
-
 /**
- * App-restart cleanup: any stored session that is no longer active (expired, corrupt, or from
- * the future) is cleared the moment the app or service comes up. An unexpired session keeps
- * running — it still ends automatically at its validated end time.
+ * Recovery used after app restarts, process death, and reboots: any stored session that is no
+ * longer active (expired, corrupt, or from the future) is cleared the moment the app or
+ * service comes up, and an unexpired session is PRESERVED with its original end time so a
+ * full session stays full — it still ends automatically at its validated end time.
+ *
+ * Returns true when a stale session was cleared (callers use that to drop a leftover status
+ * notification), false when the stored state was already clean or a session is still running.
  */
 class RevalidateDeepFocusSessionUseCase(
     private val repository: DeepFocusRepository,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    suspend operator fun invoke() {
-        val session = repository.getSession() ?: return
-        if (!DeepFocusPolicy.isActive(session, nowMillis())) {
-            repository.clearSession()
-        }
-    }
-}
-
-/**
- * Reboot cleanup: sessions never survive a reboot (see [DeepFocusPolicy.sessionAfterReboot]),
- * so the device can never come back up locked. Configuration (enabled/blocked/allowed) is
- * intentionally preserved.
- */
-class ClearDeepFocusSessionOnBootUseCase(
-    private val repository: DeepFocusRepository,
-) {
-    suspend operator fun invoke() {
+    suspend operator fun invoke(): Boolean {
+        val session = repository.getSession() ?: return false
+        if (DeepFocusPolicy.isActive(session, nowMillis())) return false
         repository.clearSession()
+        return true
     }
 }

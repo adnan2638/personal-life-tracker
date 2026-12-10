@@ -9,8 +9,9 @@ import org.junit.Test
 
 /**
  * Deep Focus session lifecycle and blocking decisions: expiry/cap validation, whitelist and
- * blocked-list precedence, incoming-call and essential-system exclusions, and the reboot /
- * restart cleanup guarantees that make a permanent lockout impossible.
+ * blocked-list precedence, incoming-call and essential-system exclusions, and the restart
+ * cleanup guarantees that make a permanent lockout impossible. Reboot recovery itself is
+ * exercised through RevalidateDeepFocusSessionUseCase in DeepFocusSessionUseCasesTest.
  */
 class DeepFocusPolicyTest {
 
@@ -201,16 +202,7 @@ class DeepFocusPolicyTest {
         assertTrue(DeepFocusPolicy.isEssentialSystemPackage(ownPackage, ownPackage))
     }
 
-    // ── Reboot / restart cleanup ──────────────────────────────────────────────
-
-    @Test
-    fun a_stored_session_never_survives_a_reboot() {
-        assertNull(DeepFocusPolicy.sessionAfterReboot())
-
-        // After the boot cleanup runs, every blocking decision is false.
-        val afterBoot = DeepFocusPolicy.sessionAfterReboot()
-        assertFalse(DeepFocusPolicy.shouldBlock(true, afterBoot, blockedApp, t0 + 1_000L, ownPackage))
-    }
+    // ── Restart cleanup ─────────────────────────────────────────────────────
 
     @Test
     fun corrupt_session_state_cannot_produce_a_lockout() {

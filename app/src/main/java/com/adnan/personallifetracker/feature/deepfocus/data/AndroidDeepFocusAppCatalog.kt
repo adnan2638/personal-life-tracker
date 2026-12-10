@@ -1,13 +1,9 @@
 package com.adnan.personallifetracker.feature.deepfocus.data
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
-import android.view.accessibility.AccessibilityServiceInfo
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAppCatalog
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAppEntry
 import dagger.hilt.android.qualifiers.ApplicationContext

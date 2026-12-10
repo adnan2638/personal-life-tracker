@@ -23,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -249,17 +248,9 @@ fun DeepFocusRoute(
                             "Add at least one blocked app first.",
                         )
                     }
-                } else {
-                    Spacer(Modifier.height(AppSpacing.lg))
-                    OutlinedButton(
-                        onClick = viewModel::endSession,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AppSpacing.lg),
-                    ) {
-                        Text("End session now")
-                    }
                 }
+                // A running session shows no control here: it ends automatically at its
+                // scheduled time (full-session rule — there is no manual session ending).
                 Spacer(Modifier.height(AppSpacing.lg))
             }
 
@@ -363,9 +354,10 @@ fun DeepFocusRoute(
                 modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
             ) {
-                SafetyBullet("End a session anytime from this screen, the block screen, or the ongoing notification.")
-                SafetyBullet("Sessions end automatically at the selected length and can never exceed 4 hours.")
-                SafetyBullet("Restarting the app or rebooting the phone never leaves the device locked — a reboot clears any running session.")
+                SafetyBullet("A session runs its full length and ends automatically at its scheduled time — there is no manual early-end option in the app or notification.")
+                SafetyBullet("Sessions can never exceed 4 hours.")
+                SafetyBullet("Restarting the app or rebooting the phone never extends a session: a running session keeps only its remaining time and still ends on schedule.")
+                SafetyBullet("After a reboot, blocking resumes only while the accessibility service is running — Android does not let apps start it themselves, and some battery optimizers delay its restart.")
                 SafetyBullet("Incoming calls, emergency dialing, the notification shade, Home, and system settings are always accessible.")
                 SafetyBullet("Deep Focus is independent of the Pomodoro timer and never changes your focus sessions or reminders.")
             }

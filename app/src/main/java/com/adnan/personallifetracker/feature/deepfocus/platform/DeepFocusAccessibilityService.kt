@@ -74,7 +74,8 @@ class DeepFocusAccessibilityService : AccessibilityService() {
         if (!shouldBlock) return
 
         // Launching our own single-top block activity from the accessibility context is the
-        // supported way to cover a blocked app; the block screen itself offers "End session".
+        // supported way to cover a blocked app. The block screen shows the remaining time;
+        // the session ends on its own at the scheduled end time (no early-end control).
         val intent = Intent(this, DeepFocusBlockActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
