@@ -116,10 +116,19 @@ class DeepFocusPolicyTest {
     }
 
     @Test
-    fun master_switch_off_never_blocks_even_with_a_valid_session() {
+    fun master_switch_off_does_not_bypass_an_already_active_session() {
         val s = session()
 
-        assertFalse(DeepFocusPolicy.shouldBlock(false, s, blockedApp, t0 + 1_000L, ownPackage))
+        assertTrue(DeepFocusPolicy.shouldBlock(false, s, blockedApp, t0 + 1_000L, ownPackage))
+    }
+
+    @Test
+    fun master_switch_off_does_not_block_after_the_session_expires() {
+        val s = session()
+
+        assertFalse(
+            DeepFocusPolicy.shouldBlock(false, s, blockedApp, s.endAtEpochMillis, ownPackage),
+        )
     }
 
     @Test

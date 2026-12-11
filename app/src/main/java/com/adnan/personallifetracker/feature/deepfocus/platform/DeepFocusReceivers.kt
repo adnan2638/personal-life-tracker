@@ -54,8 +54,7 @@ class DeepFocusBootReceiver : BroadcastReceiver() {
             runCatching {
                 RevalidateDeepFocusSessionUseCase(repository)()
                 val session = repository.getSession()
-                val config = repository.getConfig()
-                if (session != null && config.enabled) {
+                if (session != null) {
                     // Session survived the reboot: re-post its status notification so the
                     // remaining time stays visible until the scheduled end.
                     notifier.showSessionActive(session.endAtEpochMillis)

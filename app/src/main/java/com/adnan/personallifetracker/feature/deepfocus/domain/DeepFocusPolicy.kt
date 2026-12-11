@@ -141,7 +141,7 @@ object DeepFocusPolicy {
         nowMillis: Long,
         ownPackageName: String,
     ): Boolean {
-        if (!featureEnabled) return false
+        // featureEnabled gates starting new sessions, not enforcement of an active session.
         val valid = sanitize(session, nowMillis) ?: return false
         if (nowMillis >= valid.endAtEpochMillis) return false
         if (foregroundPackage.isBlank()) return false

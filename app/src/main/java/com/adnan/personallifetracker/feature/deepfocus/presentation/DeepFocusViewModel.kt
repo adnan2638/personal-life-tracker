@@ -104,20 +104,21 @@ class DeepFocusViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 repository.setEnabled(enabled)
-                if (!enabled) {
-                    // Turning the feature off suspends blocking (the master switch always
-                    // wins) but never ends an active session early: the session keeps its
-                    // clock and still expires automatically at its configured end time.
-                    notifier.cancelSessionNotification()
-                    _message.value = "Deep Focus off — blocking is suspended until you turn it back on."
+                val session = repository.getSession()
+                val active = session != null &&
+                    DeepFocusPolicy.isActive(session, System.currentTimeMillis())
+
+                if (active) {
+                    notifier.showSessionActive(session!!.endAtEpochMillis)
+                    _message.value = if (enabled) {
+                        "Deep Focus on — a session is running until its scheduled end time."
+                    } else {
+                        "Deep Focus off for new sessions — current session continues until its scheduled end."
+                    }
                 } else {
-                    // Re-enable: resume the status notification if a session is still running.
-                    val session = repository.getSession()
-                    if (session != null &&
-                        DeepFocusPolicy.isActive(session, System.currentTimeMillis())
-                    ) {
-                        notifier.showSessionActive(session.endAtEpochMillis)
-                        _message.value = "Deep Focus on — a session is running until its scheduled end time."
+                    notifier.cancelSessionNotification()
+                    if (!enabled) {
+                        _message.value = "Deep Focus off — new sessions are disabled."
                     }
                 }
             }.onFailure { _error.value = it.message }

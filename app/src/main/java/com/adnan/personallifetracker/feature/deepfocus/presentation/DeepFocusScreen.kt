@@ -181,12 +181,15 @@ fun DeepFocusRoute(
 
             // ── Status ────────────────────────────────────────────────────────
             SectionHeader("STATUS")
+            val endAt = state.sessionEndAt
+            val activeSession = endAt != null && endAt > nowMillis
+
             ToggleRow(
                 title = "Deep Focus",
-                subtitle = if (state.isEnabled) {
-                    "On · blocking arms when a session runs"
-                } else {
-                    "Off · no app is ever blocked"
+                subtitle = when {
+                    state.isEnabled -> "On · blocking arms when a session runs"
+                    activeSession -> "Off for new sessions · current session continues until scheduled end"
+                    else -> "Off · new sessions disabled"
                 },
                 checked = state.isEnabled,
                 onCheckedChange = viewModel::setEnabled,
@@ -196,63 +199,59 @@ fun DeepFocusRoute(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
-            if (state.isEnabled) {
-                val endAt = state.sessionEndAt
-                InfoRow(
-                    title = "Session",
-                    value = if (endAt != null) {
-                        val remaining = (endAt - nowMillis).coerceAtLeast(0L)
-                        if (remaining > 0L) {
-                            "Active · ends ${formatSessionEnd(endAt)} " +
-                                "(${formatRemainingShort(remaining)} left)"
-                        } else {
-                            "Ending…"
-                        }
-                    } else {
-                        "Not running"
-                    },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
+            InfoRow(
+                title = "Session",
+                value = if (endAt != null) {
+    val remaining = (endAt - nowMillis).coerceAtLeast(0L)
+    if (remaining > 0L) {
+        "Active · ends ${formatSessionEnd(endAt)} " +
+            "(${formatRemainingShort(remaining)} left)"
+    } else {
+        "Ending…"
+    }
+} else {
+    "Not running"
+},
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
 
-                if (endAt == null) {
-                    SectionHeader("SESSION LENGTH")
-                    DeepFocusDuration.entries.forEach { duration ->
-                        DurationRow(
-                            label = duration.label,
-                            selected = selectedDuration == duration,
-                            onSelect = { selectedDuration = duration },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(AppSpacing.lg))
-                    Button(
-                        onClick = { viewModel.startSession(selectedDuration) },
-                        enabled = state.canStartSession,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AppSpacing.lg),
-                    ) {
-                        Text("Start focus session")
-                    }
-                    when {
-                        !state.accessibilityEnabled -> HintText(
-                            "Enable the accessibility service below before starting a session.",
-                        )
-                        state.blockedPackages.isEmpty() -> HintText(
-                            "Add at least one blocked app first.",
-                        )
-                    }
+            if (endAt == null && state.isEnabled) {
+                SectionHeader("SESSION LENGTH")
+                DeepFocusDuration.entries.forEach { duration ->
+                    DurationRow(
+                        label = duration.label,
+                        selected = selectedDuration == duration,
+                        onSelect = { selectedDuration = duration },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
                 }
-                // A running session shows no control here: it ends automatically at its
-                // scheduled time (full-session rule — there is no manual session ending).
                 Spacer(Modifier.height(AppSpacing.lg))
+                Button(
+                    onClick = { viewModel.startSession(selectedDuration) },
+                    enabled = state.canStartSession,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.lg),
+                ) {
+                    Text("Start focus session")
+                }
+                when {
+                    !state.accessibilityEnabled -> HintText(
+                        "Enable the accessibility service below before starting a session.",
+                    )
+                    state.blockedPackages.isEmpty() -> HintText(
+                        "Add at least one blocked app first.",
+                    )
+                }
             }
+            // A running session has no manual early-end control.
+            Spacer(Modifier.height(AppSpacing.lg))
 
             // ── Permissions ───────────────────────────────────────────────────
             SectionHeader("PERMISSIONS")
