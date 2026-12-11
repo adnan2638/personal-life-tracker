@@ -316,22 +316,24 @@ fun TodayScreen(
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenQuran)
-                    .padding(vertical = AppSpacing.md),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Quran Tilawat", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = "${state.quranCompletedCount} / ${state.quranTotalCount} Surahs today",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            if (state.quranEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenQuran)
+                        .padding(vertical = AppSpacing.md),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Quran Tilawat", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "${state.quranCompletedCount} / ${state.quranTotalCount} Surahs today",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

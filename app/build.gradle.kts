@@ -6,6 +6,18 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Personal experimental build switch (PERSONAL_BUILD). The stable/public configuration leaves
+// this Gradle property unset, so PERSONAL_BUILD=false and the Deep Focus components are
+// disabled in the merged manifest. Build the personal APK with:
+//   ./gradlew assembleDebug -PPERSONAL_BUILD=true
+// The applicationId and signing config are identical in both configurations so the personal
+// APK updates an existing stable installation in place.
+val personalBuild: Boolean = when (val raw = findProperty("PERSONAL_BUILD")) {
+    null -> false
+    is Boolean -> raw
+    else -> raw.toString().trim().equals("true", ignoreCase = true)
+}
+
 android {
     namespace = "com.adnan.personallifetracker"
     compileSdk = 35
@@ -13,9 +25,15 @@ android {
         applicationId = "com.adnan.personallifetracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        // Stable stays at the published v0.5.0 coordinates; only the personal build gets a
+        // higher versionCode so it can be sideloaded over the installed v0.5.0.
+        versionCode = if (personalBuild) 6 else 5
+        versionName = if (personalBuild) "0.5.0-personal" else "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "PERSONAL_BUILD", personalBuild.toString())
+        // Gates android:enabled on every Deep Focus manifest component: in the stable build the
+        // accessibility service, block screen and receivers do not exist for the system.
+        manifestPlaceholders["deepFocusComponentsEnabled"] = personalBuild.toString()
     }
     buildTypes {
     release {

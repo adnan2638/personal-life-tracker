@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +58,7 @@ import java.util.Locale
 @Composable
 fun QuranRoute(
     onBack: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     viewModel: QuranViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -85,6 +87,40 @@ fun QuranRoute(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
+        if (!state.isLoading && !state.isEnabled) {
+            // Toggle is OFF: the rolling sequence is not produced and history is untouched.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(AppSpacing.lg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+                ) {
+                    Text(
+                        text = "Daily 3 Surah is turned off",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "The daily sequence is paused and no reminders are scheduled. " +
+                            "Your reading history is kept on this device — enable the feature " +
+                            "in Settings to resume.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (onOpenSettings != null) {
+                        Button(onClick = onOpenSettings) {
+                            Text("Open Settings")
+                        }
+                    }
+                }
+            }
+            return@Scaffold
+        }
+
         val overview = state.overview
         if (state.isLoading || overview == null) {
             Box(

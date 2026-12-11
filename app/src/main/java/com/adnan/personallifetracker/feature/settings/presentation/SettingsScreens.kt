@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.adnan.personallifetracker.core.designsystem.theme.AppSpacing
 import com.adnan.personallifetracker.feature.profile.presentation.ProfileViewModel
+import com.adnan.personallifetracker.feature.quran.presentation.DailySurahSettingsViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -51,8 +53,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Focused Calm Precision Settings index giving access to Reminders, Local Data & Safety,
- * What's New, and the manual GitHub Releases update check.
+ * Focused Calm Precision Settings index giving access to the Daily 3 Surah toggle, Reminders,
+ * Local Data & Safety, What's New, the manual GitHub Releases update check, and — in the
+ * personal experimental build only — Deep Focus.
+ *
+ * [onOpenDeepFocus] is non-null only when the personal build flag is on; the stable
+ * configuration never shows any Deep Focus surface.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,11 +68,14 @@ fun SettingsRoute(
     onOpenReminders: () -> Unit,
     onOpenAppUpdate: () -> Unit,
     onBack: () -> Unit,
+    onOpenDeepFocus: (() -> Unit)? = null,
     viewModel: DataSafetyViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
+    dailySurahViewModel: DailySurahSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val profileState by profileViewModel.state.collectAsState()
+    val dailySurahState by dailySurahViewModel.state.collectAsState()
     var showEditNameDialog by remember { mutableStateOf(false) }
 
     if (showEditNameDialog) {
@@ -147,6 +156,24 @@ fun SettingsRoute(
 
             Spacer(Modifier.height(AppSpacing.lg))
 
+            SettingsSectionHeader("DAILY 3 SURAH")
+            SettingsToggleRow(
+                title = "Daily 3 Surah (Quran Tilawat)",
+                subtitle = if (dailySurahState.isEnabled) {
+                    "On · rolling 3-Surah sequence each day from Surah 31"
+                } else {
+                    "Off · the daily sequence is paused; reading history is kept"
+                },
+                checked = dailySurahState.isEnabled,
+                onCheckedChange = dailySurahViewModel::setEnabled,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            Spacer(Modifier.height(AppSpacing.lg))
+
             SettingsSectionHeader("REMINDERS")
             SettingsActionRow(
                 title = "Reminders & Notifications",
@@ -172,6 +199,22 @@ fun SettingsRoute(
             )
 
             Spacer(Modifier.height(AppSpacing.lg))
+
+            // Personal experimental build only — onOpenDeepFocus is null in the stable build.
+            if (onOpenDeepFocus != null) {
+                SettingsSectionHeader("DEEP FOCUS · PERSONAL BUILD")
+                SettingsActionRow(
+                    title = "Deep Focus",
+                    subtitle = "Restrict distracting apps during a focus session",
+                    onClick = onOpenDeepFocus,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+
+                Spacer(Modifier.height(AppSpacing.lg))
+            }
 
             SettingsSectionHeader("ABOUT THIS RELEASE")
             SettingsActionRow(
@@ -493,6 +536,44 @@ private fun SettingsActionRow(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "Open $title",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Flat divided ON/OFF row with a trailing Switch (Calm Precision control style). */
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.lg),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.padding(start = AppSpacing.md),
         )
     }
 }

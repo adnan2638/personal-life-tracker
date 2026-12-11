@@ -1,0 +1,110 @@
+package com.adnan.personallifetracker.feature.deepfocus.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAppCatalog
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAppEntry
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Backs both app pickers (blocked list and always-allowed whitelist). Selections write
+ * straight through to the Deep Focus configuration; an active session keeps its start-time
+ * snapshot until it ends.
+ */
+@HiltViewModel
+class DeepFocusPickerViewModel @Inject constructor(
+    private val repository: DeepFocusRepository,
+    private val appCatalog: DeepFocusAppCatalog,
+) : ViewModel() {
+
+    enum class Mode { BLOCKED, ALLOWED }
+
+    data class DeepFocusPickerUiState(
+        val mode: Mode? = null,
+        val apps: List<DeepFocusAppEntry> = emptyList(),
+        val selected: Set<String> = emptySet(),
+        val isLoading: Boolean = true,
+        val error: String? = null,
+    )
+
+    private val modeFlow = MutableStateFlow<Mode?>(null)
+    private val appsFlow = MutableStateFlow<List<DeepFocusAppEntry>>(emptyList())
+    private val _error = MutableStateFlow<String?>(null)
+
+    val state: StateFlow<DeepFocusPickerUiState> = combine(
+        modeFlow,
+        repository.observeConfig(),
+        appsFlow,
+        _error,
+    ) { mode, config, apps, error ->
+        val selected = when (mode) {
+            Mode.BLOCKED -> config.blockedPackages
+            Mode.ALLOWED -> config.allowedPackages
+            null -> emptySet()
+        }
+        DeepFocusPickerUiState(
+            mode = mode,
+            apps = apps,
+            selected = selected,
+            isLoading = mode == null,
+            error = error,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = DeepFocusPickerUiState(),
+    )
+
+    /** Loads the app list once per picker instance. */
+    fun load(mode: Mode) {
+        if (modeFlow.value == mode) return
+        modeFlow.value = mode
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                runCatching { appCatalog.launchableApps() }.getOrDefault(emptyList())
+            }
+            appsFlow.value = apps
+        }
+    }
+
+    fun toggle(packageName: String) {
+        viewModelScope.launch {
+            runCatching {
+                val config = repository.getConfig()
+                when (modeFlow.value) {
+                    Mode.BLOCKED -> {
+                        val next = if (packageName in config.blockedPackages) {
+                            config.blockedPackages - packageName
+                        } else {
+                            config.blockedPackages + packageName
+                        }
+                        repository.setBlockedPackages(next)
+                    }
+                    Mode.ALLOWED -> {
+                        val next = if (packageName in config.allowedPackages) {
+                            config.allowedPackages - packageName
+                        } else {
+                            config.allowedPackages + packageName
+                        }
+                        repository.setAllowedPackages(next)
+                    }
+                    null -> Unit
+                }
+            }.onFailure { _error.value = it.message }
+        }
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+}

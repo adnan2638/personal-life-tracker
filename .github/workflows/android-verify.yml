@@ -1,0 +1,253 @@
+name: Android verify
+
+# Temporary verification workflow for this experimental branch: runs the full unit-test suite
+# and both build configurations (stable + personal), collects APKs + test results as artifacts.
+# Diagnostic-first: exits are captured explicitly (no -e masking) and diag.txt is always uploaded.
+on:
+  push:
+    branches:
+      - "arena/**"
+  workflow_dispatch:
+
+# contents: write is used only by the final report step, which pushes
+# docs/CI_VERIFICATION_REPORT.md back to the branch so results are readable without
+# downloading run logs/artifacts. Pushes made with the default GITHUB_TOKEN never
+# re-trigger workflows.
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          cd /tmp
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
+          mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Prepare exit log
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          mkdir -p artifacts
+          echo "prepare=0" > ci-exits.txt
+
+      # Stable configuration: PERSONAL_BUILD unset -> flag false, Deep Focus disabled.
+      - name: Unit tests + stable debug APK
+        continue-on-error: true
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug 2>&1 | tee build-stable.log
+          rc=${PIPESTATUS[0]}
+          echo "stable_build=${rc}" >> ci-exits.txt
+          echo "--- stable apk outputs ---" | tee -a build-stable.log
+          find app/build/outputs/apk -name "*.apk" 2>/dev/null | sort | tee -a build-stable.log || true
+          mkdir -p artifacts/apks
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/apks/personal-life-tracker-v0.5.0-stable-debug.apk 2>/dev/null || true
+          exit ${rc}
+
+      - name: Verify stable build keeps Deep Focus disabled
+        continue-on-error: true
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          python3 scripts/verify_gating.py stable 2>&1 | tee gating-stable.log
+          rc=${PIPESTATUS[0]}
+          echo "gating_stable=${rc}" >> ci-exits.txt
+          exit ${rc}
+
+      # Personal configuration: -PPERSONAL_BUILD=true -> flag true, Deep Focus enabled.
+      - name: Personal debug APK (PERSONAL_BUILD=true)
+        continue-on-error: true
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          ./gradlew --no-daemon --console=plain -PPERSONAL_BUILD=true assembleDebug 2>&1 | tee build-personal.log
+          rc=${PIPESTATUS[0]}
+          echo "personal_build=${rc}" >> ci-exits.txt
+          echo "--- personal apk outputs ---" | tee -a build-personal.log
+          find app/build/outputs/apk -name "*.apk" 2>/dev/null | sort | tee -a build-personal.log || true
+          mkdir -p artifacts/apks
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/apks/personal-life-tracker-v0.5.0-personal-debug.apk 2>/dev/null || true
+          exit ${rc}
+
+      - name: Verify personal build enables Deep Focus
+        continue-on-error: true
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          python3 scripts/verify_gating.py personal 2>&1 | tee gating-personal.log
+          rc=${PIPESTATUS[0]}
+          echo "gating_personal=${rc}" >> ci-exits.txt
+          exit ${rc}
+
+      - name: Summarize test results
+        if: always()
+        continue-on-error: true
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          echo "--- test-results tree ---"
+          find app/build/test-results -type f 2>/dev/null | sort || true
+          python3 scripts/summarize_tests.py >> ci-exits.txt
+          rc=$?
+          echo "test_summary_exit=${rc}" >> ci-exits.txt
+          cat ci-exits.txt
+
+      - name: Collect artifacts (always)
+        if: always()
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          mkdir -p artifacts/apks artifacts/test-results artifacts/reports artifacts/logs
+
+          # Build logs (diagnosable even when blob-storage logs are inaccessible).
+          for f in build-stable.log build-personal.log gating-stable.log gating-personal.log ci-exits.txt; do
+            [ -f "$f" ] && cp "$f" artifacts/logs/ || true
+          done
+
+          # Named APK copies captured at build time (stable/personal) are kept as-is.
+          # Also collect every APK anywhere under app/build so path mismatches are visible.
+          find app/build -name "*.apk" 2>/dev/null | sort | while read -r apk; do
+            safe_name=$(echo "$apk" | sed 's#^\./##; s#/#_#g')
+            cp "$apk" "artifacts/apks/${safe_name}" 2>/dev/null || true
+          done
+
+          # Test results (XML) and HTML reports.
+          if [ -d app/build/test-results ]; then
+            cp -R app/build/test-results/. artifacts/test-results/ 2>/dev/null || true
+          fi
+          if [ -d app/build/reports/tests ]; then
+            cp -R app/build/reports/tests/. artifacts/reports/ 2>/dev/null || true
+          fi
+
+          # Self-diagnosing summary.
+          {
+            echo "=== ci-exits ==="
+            cat ci-exits.txt 2>/dev/null || echo "(no ci-exits.txt)"
+            echo
+            echo "=== all apks under app/build ==="
+            find app/build -name "*.apk" 2>/dev/null | sort || true
+            echo
+            echo "=== app/build/outputs tree ==="
+            find app/build/outputs -type f 2>/dev/null | sort || true
+            echo
+            echo "=== test-results files ==="
+            find app/build/test-results -type f 2>/dev/null | sort || true
+            echo
+            echo "=== test report files ==="
+            find app/build/reports/tests -type f 2>/dev/null | sort || true
+            echo
+            echo "=== artifacts tree ==="
+            find artifacts -type f 2>/dev/null | sort || true
+            echo
+            echo "=== build-stable.log tail (200) ==="
+            tail -n 200 build-stable.log 2>/dev/null || echo "(no build-stable.log)"
+            echo
+            echo "=== build-personal.log tail (200) ==="
+            tail -n 200 build-personal.log 2>/dev/null || echo "(no build-personal.log)"
+            echo
+            echo "=== gating-stable.log tail (120) ==="
+            tail -n 120 gating-stable.log 2>/dev/null || echo "(no gating-stable.log)"
+            echo
+            echo "=== gating-personal.log tail (120) ==="
+            tail -n 120 gating-personal.log 2>/dev/null || echo "(no gating-personal.log)"
+          } > artifacts/diag.txt
+          echo "--- diag.txt ---"
+          cat artifacts/diag.txt
+
+      - name: Upload APKs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-outputs
+          path: artifacts/
+          if-no-files-found: warn
+
+      # Publishes the exit codes + test summary back to the branch so the verification
+      # results are auditable from the repo (run logs/artifacts are not otherwise readable
+      # from restricted networks).
+      - name: Publish verification report to the branch
+        if: always()
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          {
+            echo "# Android verification report"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "## Exit codes"
+            echo
+            echo '```'
+            cat ci-exits.txt 2>/dev/null || echo "(no ci-exits.txt)"
+            echo '```'
+            echo
+            echo "## Test summary"
+            echo
+            echo '```'
+            grep -E '^(tests|test_summary_exit|no_test_results)=' ci-exits.txt 2>/dev/null || echo "(no test summary recorded)"
+            echo '```'
+            echo
+            echo "## Gating"
+            echo
+            echo '```'
+            grep -E '^(gating_stable|gating_personal)=' ci-exits.txt 2>/dev/null || echo "(no gating exits recorded)"
+            echo '```'
+          } > docs/CI_VERIFICATION_REPORT.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/CI_VERIFICATION_REPORT.md
+          if git diff --cached --quiet; then
+            echo "report unchanged; nothing to push"
+            exit 0
+          fi
+          git commit -m "ci: verification report for ${GITHUB_SHA:0:7}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "report pushed"
+
+      - name: Fail if any step failed
+        if: always()
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          cat ci-exits.txt 2>/dev/null || true
+          failed=0
+          for key in stable_build gating_stable personal_build gating_personal test_summary_exit; do
+            val=$(grep -E "^${key}=" ci-exits.txt 2>/dev/null | tail -1 | cut -d= -f2)
+            if [ -z "$val" ]; then
+              echo "MISSING: ${key} (step did not record exit code)"
+              failed=1
+            elif [ "$val" != "0" ]; then
+              echo "FAILED: ${key}=${val}"
+              failed=1
+            fi
+          done
+          summary=$(grep -E "^tests=" ci-exits.txt 2>/dev/null | tail -1 || true)
+          if [ -z "$summary" ]; then
+            echo "MISSING: test summary"
+            failed=1
+          else
+            echo "TEST SUMMARY: ${summary}"
+            fails_count=$(echo "$summary" | sed -n 's/.*failures=\([0-9]*\).*/\1/p')
+            errs_count=$(echo "$summary" | sed -n 's/.*errors=\([0-9]*\).*/\1/p')
+            if [ "${fails_count:-0}" != "0" ] || [ "${errs_count:-0}" != "0" ]; then
+              echo "FAILED: ${summary}"
+              failed=1
+            fi
+          fi
+          if [ "$failed" -ne 0 ]; then
+            echo "A verification step failed - see artifacts/diag.txt and artifacts/logs/"
+            exit 1
+          fi
+          echo "All verification steps passed"

@@ -37,6 +37,11 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
         </intent>
+        <!-- Launcher-app visibility for the personal Deep Focus blocked/allowed app pickers. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!--
@@ -78,6 +83,57 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          ── Deep Focus (personal experimental build only) ──────────────────────────────
+          Every component below is gated by the deepFocusComponentsEnabled manifest placeholder,
+          which is "false" unless the build is invoked with -PPERSONAL_BUILD=true. In the stable
+          configuration these components are disabled in the merged manifest, so the system never
+          offers the accessibility service and the block screen can never launch.
+
+          The accessibility service is the only supported way for an ordinary sideloaded app to
+          learn the foreground package in real time (Usage Access detects but cannot intercept an
+          app switch, and background activity starts are restricted). It requests only
+          typeWindowStateChanged events with canRetrieveWindowContent=false (see
+          res/xml/deep_focus_accessibility_service.xml): the package name only, never screen
+          content, text, or notifications.
+        -->
+        <service
+            android:name=".feature.deepfocus.platform.DeepFocusAccessibilityService"
+            android:enabled="${deepFocusComponentsEnabled}"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/deep_focus_accessibility_service" />
+        </service>
+
+        <activity
+            android:name=".feature.deepfocus.platform.DeepFocusBlockActivity"
+            android:enabled="${deepFocusComponentsEnabled}"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!--
+          Reboot recovery: BOOT_COMPLETED is a protected broadcast, so this receiver must be
+          exported; it only touches this app's own session state and never reads any content.
+          A session still inside its time window is preserved with its original end time
+          (full-session rule); an expired or corrupt one is cleared, so a reboot can never
+          leave the device locked. See DeepFocusReceivers.kt for the Android limitations on
+          resuming enforcement after a reboot.
+        -->
+        <receiver
+            android:name=".feature.deepfocus.platform.DeepFocusBootReceiver"
+            android:enabled="${deepFocusComponentsEnabled}"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
     </application>

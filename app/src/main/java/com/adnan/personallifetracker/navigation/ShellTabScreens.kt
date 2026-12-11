@@ -130,16 +130,20 @@ fun TrackRoute(
                 )
             }
 
-            item {
-                TrackModuleRow(
-                    title = "Quran Tilawat",
-                    subtitle = quranSubtitle,
-                    onClick = onOpenQuran,
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
+            // Hidden entirely while the Daily 3 Surah toggle is OFF (or still undecided):
+            // the sequence and its entry points stop with the setting.
+            if (!quranState.isLoading && quranState.isEnabled) {
+                item {
+                    TrackModuleRow(
+                        title = "Quran Tilawat",
+                        subtitle = quranSubtitle,
+                        onClick = onOpenQuran,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
             }
 
             item {

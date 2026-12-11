@@ -47,4 +47,14 @@ sealed interface AppDestination {
     data object WhatsNew : AppDestination { override val route = "settings/whats-new" }
     data object Reminders : AppDestination { override val route = "settings/reminders" }
     data object AppUpdate : AppDestination { override val route = "settings/app-update" }
+
+    // Deep Focus (personal experimental build only — routes registered only when the
+    // PERSONAL_BUILD flag is on; see PersonalBuildFeatures).
+    data object DeepFocus : AppDestination { override val route = "settings/deep-focus" }
+    data object DeepFocusBlockedApps : AppDestination {
+        override val route = "settings/deep-focus/blocked"
+    }
+    data object DeepFocusAllowedApps : AppDestination {
+        override val route = "settings/deep-focus/allowed"
+    }
 }

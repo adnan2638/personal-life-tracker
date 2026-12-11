@@ -28,10 +28,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.adnan.personallifetracker.BuildConfig
 import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateLaunchDialog
 import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateRoute
 import com.adnan.personallifetracker.feature.appupdate.presentation.AppUpdateViewModel
 import com.adnan.personallifetracker.feature.dashboard.presentation.DashboardRoute
+import com.adnan.personallifetracker.feature.deepfocus.domain.PersonalBuildFeatures
+import com.adnan.personallifetracker.feature.deepfocus.presentation.DeepFocusAppPickerRoute
+import com.adnan.personallifetracker.feature.deepfocus.presentation.DeepFocusPickerViewModel
+import com.adnan.personallifetracker.feature.deepfocus.presentation.DeepFocusRoute
 import com.adnan.personallifetracker.feature.goals.presentation.GoalDetailsRoute
 import com.adnan.personallifetracker.feature.goals.presentation.GoalFormRoute
 import com.adnan.personallifetracker.feature.goals.presentation.GoalsRoute
@@ -43,7 +48,9 @@ import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
 import com.adnan.personallifetracker.feature.pomodoro.presentation.PomodoroRoute
 import com.adnan.personallifetracker.feature.profile.presentation.ProfileOnboardingDialog
 import com.adnan.personallifetracker.feature.profile.presentation.ProfileViewModel
+import com.adnan.personallifetracker.feature.quran.presentation.DailySurahSettingsViewModel
 import com.adnan.personallifetracker.feature.quran.presentation.QuranRoute
+import com.adnan.personallifetracker.feature.quran.presentation.SurahOnboardingDialog
 import com.adnan.personallifetracker.feature.reminders.presentation.ReminderCenterRoute
 import com.adnan.personallifetracker.feature.settings.presentation.DataSafetyRoute
 import com.adnan.personallifetracker.feature.settings.presentation.SettingsRoute
@@ -75,6 +82,7 @@ fun PersonalLifeTrackerNavHost(
     whatsNewViewModel: WhatsNewViewModel = hiltViewModel(),
     appUpdateViewModel: AppUpdateViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
+    dailySurahViewModel: DailySurahSettingsViewModel = hiltViewModel(),
     /** Route requested by a reminder notification tap (consumed once). */
     externalDeepLinkRoute: String? = null,
     onExternalDeepLinkHandled: () -> Unit = {},
@@ -85,6 +93,9 @@ fun PersonalLifeTrackerNavHost(
     val showBottomBar = currentDestination?.route in topLevelRoutes
     val whatsNewState by whatsNewViewModel.state.collectAsState()
     val appUpdateState by appUpdateViewModel.state.collectAsState()
+    val dailySurahState by dailySurahViewModel.state.collectAsState()
+    // Single source of truth for personal-build feature visibility (stable build: false).
+    val deepFocusVisible = PersonalBuildFeatures.deepFocusVisible(BuildConfig.PERSONAL_BUILD)
 
     // At most one silent, non-blocking update check per process/day. It fails quietly; only the
     // manual "Check for updates" screen reports errors.
@@ -99,6 +110,7 @@ fun PersonalLifeTrackerNavHost(
         val route = externalDeepLinkRoute?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         val isKnown = route == AppDestination.Reminders.route ||
             route == AppDestination.Pomodoro.route ||
+            (deepFocusVisible && route == AppDestination.DeepFocus.route) ||
             route.startsWith("tasks/") ||
             route.startsWith("habits/")
         if (isKnown) {
@@ -125,7 +137,26 @@ fun PersonalLifeTrackerNavHost(
     if (profileState.shouldShowOnboarding && whatsNewState.releaseToShow == null) {
         ProfileOnboardingDialog(
             error = profileState.error,
-            onSaveName = { profileViewModel.saveName(it) },
+            onSaveName = { name ->
+                // Marker first (before the name write): a process death between the two writes
+                // still re-prompts the Daily 3 Surah Enable/Skip choice on the next launch
+                // instead of misclassifying a new user as an existing one.
+                dailySurahViewModel.markOnboardingPending()
+                profileViewModel.saveName(name)
+            },
+        )
+    }
+
+    // New-user Enable / Skip choice for Daily 3 Surah, sequenced after profile onboarding.
+    // Existing users never reach this state: their absent preference resolves to enabled.
+    if (dailySurahState.isLoaded &&
+        dailySurahState.isUndecided &&
+        whatsNewState.releaseToShow == null &&
+        !profileState.shouldShowOnboarding
+    ) {
+        SurahOnboardingDialog(
+            onEnable = { dailySurahViewModel.setEnabled(true) },
+            onSkip = { dailySurahViewModel.setEnabled(false) },
         )
     }
 
@@ -229,7 +260,43 @@ fun PersonalLifeTrackerNavHost(
                 WellbeingRoute(onBack = { navController.popBackStack() })
             }
             composable(AppDestination.Quran.route) {
-                QuranRoute(onBack = { navController.popBackStack() })
+                QuranRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = {
+                        navController.navigate(AppDestination.Settings.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            // ── Deep Focus (personal experimental build only) ────────────────
+            if (deepFocusVisible) {
+                composable(AppDestination.DeepFocus.route) {
+                    DeepFocusRoute(
+                        onBack = { navController.popBackStack() },
+                        onOpenBlockedApps = {
+                            navController.navigate(AppDestination.DeepFocusBlockedApps.route)
+                        },
+                        onOpenAllowedApps = {
+                            navController.navigate(AppDestination.DeepFocusAllowedApps.route)
+                        },
+                    )
+                }
+                composable(AppDestination.DeepFocusBlockedApps.route) {
+                    DeepFocusAppPickerRoute(
+                        mode = DeepFocusPickerViewModel.Mode.BLOCKED,
+                        title = "Blocked apps",
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(AppDestination.DeepFocusAllowedApps.route) {
+                    DeepFocusAppPickerRoute(
+                        mode = DeepFocusPickerViewModel.Mode.ALLOWED,
+                        title = "Always allowed",
+                        onBack = { navController.popBackStack() },
+                    )
+                }
             }
             composable(AppDestination.Goals.route) {
                 GoalsRoute(
@@ -375,6 +442,15 @@ fun PersonalLifeTrackerNavHost(
                         navController.navigate(AppDestination.AppUpdate.route) {
                             launchSingleTop = true
                         }
+                    },
+                    onOpenDeepFocus = if (deepFocusVisible) {
+                        {
+                            navController.navigate(AppDestination.DeepFocus.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    } else {
+                        null
                     },
                     onBack = { navController.popBackStack() },
                 )

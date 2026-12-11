@@ -15,6 +15,8 @@ import com.adnan.personallifetracker.feature.pomodoro.domain.ObservePomodoroDail
 import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroDailySummary
 import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroRepository
 import com.adnan.personallifetracker.feature.profile.domain.ProfileRepository
+import com.adnan.personallifetracker.feature.quran.domain.DailySurahPreferencesRepository
+import com.adnan.personallifetracker.feature.quran.domain.ObserveDailySurahUseCase
 import com.adnan.personallifetracker.feature.quran.domain.ObserveQuranOverviewUseCase
 import com.adnan.personallifetracker.feature.quran.domain.QuranRepository
 import com.adnan.personallifetracker.feature.tasks.domain.model.Task
@@ -64,6 +66,8 @@ data class TodayUiState(
     ),
     val quranCompletedCount: Int = 0,
     val quranTotalCount: Int = 3,
+    /** Effective Daily 3 Surah toggle — hides the Tilawat row while the feature is OFF. */
+    val quranEnabled: Boolean = false,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -75,13 +79,17 @@ class TodayViewModel @Inject constructor(
     profileRepository: ProfileRepository,
     pomodoroRepository: PomodoroRepository,
     quranRepository: QuranRepository,
+    dailySurahPreferences: DailySurahPreferencesRepository,
 ) : ViewModel() {
 
     private val observeDailySchedule = ObserveDailyScheduleUseCase(taskRepository, habitRepository)
     private val observeTodayTasks = ObserveTodayTasksUseCase(taskRepository)
     private val observeActiveHabits = ObserveActiveHabits(habitRepository)
     private val observePomodoroSummary = ObservePomodoroDailySummaryUseCase(pomodoroRepository)
-    private val observeQuranOverview = ObserveQuranOverviewUseCase(quranRepository)
+    private val observeDailySurah = ObserveDailySurahUseCase(
+        preferences = dailySurahPreferences,
+        observeOverview = ObserveQuranOverviewUseCase(quranRepository),
+    )
     private val startTask = StartTaskUseCase(taskRepository)
     private val completeTask = CompleteTaskUseCase(taskRepository)
     private val completeHabit = CompleteHabit(habitRepository)
@@ -93,9 +101,9 @@ class TodayViewModel @Inject constructor(
     private val extraSummariesFlow = combine(
         profileRepository.observeProfile(),
         observePomodoroSummary(todayStr),
-        observeQuranOverview(historyDays = 0),
-    ) { profile, pomodoro, quran ->
-        Triple(profile.name, pomodoro, quran.todayPlan)
+        observeDailySurah(historyDays = 0),
+    ) { profile, pomodoro, dailySurah ->
+        Triple(profile.name, pomodoro, dailySurah)
     }
 
     val state: StateFlow<TodayUiState> = combine(
@@ -105,7 +113,7 @@ class TodayViewModel @Inject constructor(
         extraSummariesFlow,
         _error,
     ) { snapshot, tasks, habits, extra, error ->
-        val (userName, pomodoroSummary, quranToday) = extra
+        val (userName, pomodoroSummary, dailySurah) = extra
         val sortedTasks = tasks.sortedWith(
             compareBy<Task, Long?>(nullsLast()) { it.startAt ?: it.deadlineAt }
                 .then(compareByDescending { it.priority })
@@ -134,8 +142,9 @@ class TodayViewModel @Inject constructor(
             taskDerivedStates = derivedByTaskId,
             activeHabits = sortedHabits,
             pomodoroSummary = pomodoroSummary,
-            quranCompletedCount = quranToday.completedCount,
-            quranTotalCount = quranToday.totalCount,
+            quranCompletedCount = dailySurah.overview?.todayPlan?.completedCount ?: 0,
+            quranTotalCount = dailySurah.overview?.todayPlan?.totalCount ?: 0,
+            quranEnabled = dailySurah.isEnabled,
             isLoading = false,
             error = error,
         )
