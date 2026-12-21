@@ -265,8 +265,8 @@ class DeepFocusPolicyTest {
         val afterBlocked = DeepFocusPolicy.withBlockedPackages(config, setOf("com.c.app"))
         val afterAllowed = DeepFocusPolicy.withAllowedPackages(afterBlocked, setOf("com.a.app"))
 
-        assertTrue(afterBlocked.blockedPackages intersect afterBlocked.allowedPackages.isEmpty())
-        assertTrue(afterAllowed.blockedPackages intersect afterAllowed.allowedPackages.isEmpty())
+        assertTrue((afterBlocked.blockedPackages intersect afterBlocked.allowedPackages).isEmpty())
+        assertTrue((afterAllowed.blockedPackages intersect afterAllowed.allowedPackages).isEmpty())
         // Disabling/toggling one side off must not resurrect the other side.
         val toggledOff = DeepFocusPolicy.withAllowedPackages(afterAllowed, emptySet())
         assertEquals("com.c.app", toggledOff.blockedPackages.single())
