@@ -179,6 +179,17 @@ fun DeepFocusAppPickerRoute(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (app.packageName in state.otherSelected) {
+                                    Text(
+                                        text = if (mode == Mode.BLOCKED) {
+                                            "Currently Always allowed — selecting moves it to Blocked"
+                                        } else {
+                                            "Currently Blocked — selecting moves it to Always allowed"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                         HorizontalDivider(
