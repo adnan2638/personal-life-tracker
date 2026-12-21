@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusConfig
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPolicy
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusSession
 import java.io.IOException
@@ -58,12 +59,24 @@ class DataStoreDeepFocusRepository @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_ENABLED] = enabled }
     }
 
+    /**
+     * Mutually exclusive writes (Bug B): each update happens inside a single DataStore
+     * transaction and removes the newly selected packages from the opposite list in the same
+     * edit, so the two lists can never contain the same package — even if a caller passes a
+     * set that overlaps the other list, and even across process death mid-write.
+     */
     override suspend fun setBlockedPackages(packages: Set<String>) {
-        dataStore.edit { prefs -> prefs[KEY_BLOCKED] = packages }
+        dataStore.edit { prefs ->
+            prefs[KEY_BLOCKED] = packages
+            prefs[KEY_ALLOWED] = (prefs[KEY_ALLOWED] ?: emptySet()) - packages
+        }
     }
 
     override suspend fun setAllowedPackages(packages: Set<String>) {
-        dataStore.edit { prefs -> prefs[KEY_ALLOWED] = packages }
+        dataStore.edit { prefs ->
+            prefs[KEY_ALLOWED] = packages
+            prefs[KEY_BLOCKED] = (prefs[KEY_BLOCKED] ?: emptySet()) - packages
+        }
     }
 
     override suspend fun saveSession(session: DeepFocusSession) {

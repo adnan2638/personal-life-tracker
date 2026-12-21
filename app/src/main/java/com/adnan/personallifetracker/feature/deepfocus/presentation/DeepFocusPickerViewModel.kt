@@ -54,10 +54,18 @@ class DeepFocusPickerViewModel @Inject constructor(
             Mode.ALLOWED -> config.allowedPackages
             null -> emptySet()
         }
+        // The blocked/allowed lists are mutually exclusive (enforced atomically by the
+        // repository); surface the opposite list so selecting an app here visibly moves it.
+        val otherSelected = when (mode) {
+            Mode.BLOCKED -> config.allowedPackages
+            Mode.ALLOWED -> config.blockedPackages
+            null -> emptySet()
+        }
         DeepFocusPickerUiState(
             mode = mode,
             apps = apps,
             selected = selected,
+            otherSelected = otherSelected,
             isLoading = mode == null,
             error = error,
         )

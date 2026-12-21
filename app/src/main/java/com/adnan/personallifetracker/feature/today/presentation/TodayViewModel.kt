@@ -11,6 +11,10 @@ import com.adnan.personallifetracker.feature.habits.domain.Habit
 import com.adnan.personallifetracker.feature.habits.domain.HabitRepository
 import com.adnan.personallifetracker.feature.habits.domain.ObserveActiveHabits
 import com.adnan.personallifetracker.feature.habits.domain.UndoHabitCompletion
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAccessibilityStatus
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPermissionSource
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPolicy
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
 import com.adnan.personallifetracker.feature.pomodoro.domain.ObservePomodoroDailySummaryUseCase
 import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroDailySummary
 import com.adnan.personallifetracker.feature.pomodoro.domain.PomodoroRepository
@@ -79,6 +83,21 @@ data class TodayUiState(
     val error: String? = null,
 )
 
+/** Compact Deep Focus snapshot for the Home summary row (no Android types). */
+private data class DeepFocusTodaySummary(
+    val enabled: Boolean,
+    val activeSessionEndAt: Long?,
+    val accessibilityEnabled: Boolean,
+    val blockedCount: Int,
+)
+
+private data class ExtraSummaries(
+    val userName: String?,
+    val pomodoro: PomodoroDailySummary,
+    val dailySurah: com.adnan.personallifetracker.feature.quran.domain.DailySurahState,
+    val deepFocus: DeepFocusTodaySummary,
+)
+
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     taskRepository: TaskRepository,
@@ -87,6 +106,8 @@ class TodayViewModel @Inject constructor(
     pomodoroRepository: PomodoroRepository,
     quranRepository: QuranRepository,
     dailySurahPreferences: DailySurahPreferencesRepository,
+    deepFocusRepository: DeepFocusRepository,
+    private val deepFocusPermissionSource: DeepFocusPermissionSource,
 ) : ViewModel() {
 
     private val observeDailySchedule = ObserveDailyScheduleUseCase(taskRepository, habitRepository)
@@ -137,7 +158,10 @@ class TodayViewModel @Inject constructor(
         extraSummariesFlow,
         _error,
     ) { snapshot, tasks, habits, extra, error ->
-        val (userName, pomodoroSummary, dailySurah) = extra
+        val userName = extra.userName
+        val pomodoroSummary = extra.pomodoro
+        val dailySurah = extra.dailySurah
+        val deepFocus = extra.deepFocus
         val sortedTasks = tasks.sortedWith(
             compareBy<Task, Long?>(nullsLast()) { it.startAt ?: it.deadlineAt }
                 .then(compareByDescending { it.priority })
