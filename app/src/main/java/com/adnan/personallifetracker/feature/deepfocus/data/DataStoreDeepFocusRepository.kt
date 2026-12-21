@@ -32,10 +32,16 @@ class DataStoreDeepFocusRepository @Inject constructor(
         dataStore.data
             .catchIOException()
             .map { prefs ->
-                DeepFocusConfig(
-                    enabled = prefs[KEY_ENABLED] ?: false,
-                    blockedPackages = prefs[KEY_BLOCKED] ?: emptySet(),
-                    allowedPackages = prefs[KEY_ALLOWED] ?: emptySet(),
+                // Legacy overlaps (a package stored in both lists by an older build) are
+                // reconciled on read with the single precedence rule — Always Allowed wins —
+                // so the UI and new sessions never observe a conflicting config. The cleanup
+                // is persisted by the next mutually-exclusive write.
+                DeepFocusPolicy.reconcileLegacyOverrides(
+                    DeepFocusConfig(
+                        enabled = prefs[KEY_ENABLED] ?: false,
+                        blockedPackages = prefs[KEY_BLOCKED] ?: emptySet(),
+                        allowedPackages = prefs[KEY_ALLOWED] ?: emptySet(),
+                    ),
                 )
             }
 

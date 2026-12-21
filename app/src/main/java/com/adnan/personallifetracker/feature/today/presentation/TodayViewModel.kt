@@ -68,6 +68,13 @@ data class TodayUiState(
     val quranTotalCount: Int = 3,
     /** Effective Daily 3 Surah toggle — hides the Tilawat row while the feature is OFF. */
     val quranEnabled: Boolean = false,
+    /** Deep Focus (personal build): master switch, for the compact Home summary row. */
+    val deepFocusEnabled: Boolean = false,
+    /** End time of the currently ACTIVE Deep Focus session, or null when none is running. */
+    val deepFocusSessionEndAt: Long? = null,
+    /** Real accessibility-service state — Home must never claim blocking while it is OFF. */
+    val deepFocusAccessibilityEnabled: Boolean = false,
+    val deepFocusBlockedCount: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -98,12 +105,29 @@ class TodayViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     private val todayStr = LocalDate.now().toString()
 
+    private val deepFocusSummaryFlow = combine(
+        deepFocusRepository.observeConfig(),
+        deepFocusRepository.observeSession(),
+    ) { config, session ->
+        val now = System.currentTimeMillis()
+        DeepFocusTodaySummary(
+            enabled = config.enabled,
+            activeSessionEndAt = session
+                ?.takeIf { DeepFocusPolicy.isActive(it, now) }
+                ?.endAtEpochMillis,
+            accessibilityEnabled = deepFocusPermissionSource.accessibilityStatus() ==
+                DeepFocusAccessibilityStatus.ENABLED,
+            blockedCount = config.blockedPackages.size,
+        )
+    }
+
     private val extraSummariesFlow = combine(
         profileRepository.observeProfile(),
         observePomodoroSummary(todayStr),
         observeDailySurah(historyDays = 0),
-    ) { profile, pomodoro, dailySurah ->
-        Triple(profile.name, pomodoro, dailySurah)
+        deepFocusSummaryFlow,
+    ) { profile, pomodoro, dailySurah, deepFocus ->
+        ExtraSummaries(profile.name, pomodoro, dailySurah, deepFocus)
     }
 
     val state: StateFlow<TodayUiState> = combine(

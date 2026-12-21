@@ -201,17 +201,28 @@ fun DeepFocusRoute(
 
             InfoRow(
                 title = "Session",
+                // Honest status (Bug C): a running session whose accessibility service is
+                // off is NOT blocking anything — say so instead of claiming "Active".
                 value = if (endAt != null) {
-    val remaining = (endAt - nowMillis).coerceAtLeast(0L)
-    if (remaining > 0L) {
-        "Active · ends ${formatSessionEnd(endAt)} " +
-            "(${formatRemainingShort(remaining)} left)"
-    } else {
-        "Ending…"
-    }
-} else {
-    "Not running"
-},
+                    val remaining = (endAt - nowMillis).coerceAtLeast(0L)
+                    when {
+                        remaining <= 0L -> "Ending…"
+                        !state.accessibilityEnabled ->
+                            "Running · service OFF — not blocking (ends ${formatSessionEnd(endAt)})"
+                        else ->
+                            "Active · ends ${formatSessionEnd(endAt)} " +
+                                "(${formatRemainingShort(remaining)} left)"
+                    }
+                } else {
+                    "Not running"
+                },
+                valueColor = if (
+                    endAt != null && endAt > nowMillis && !state.accessibilityEnabled
+                ) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = AppSpacing.lg),
@@ -333,7 +344,7 @@ fun DeepFocusRoute(
             NavigationRow(
                 title = "Always allowed",
                 subtitle = if (state.allowedPackages.isEmpty()) {
-                    "None — allowed apps always win over the blocked list"
+                    "None selected — an app cannot be in both lists"
                 } else {
                     state.allowedPackages.joinToString(", ") {
                         state.allowedLabels[it] ?: it

@@ -334,9 +334,48 @@ fun TodayScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
+            // Deep Focus Home entry (Bug D, personal build only): one compact status row.
+            // Detailed configuration stays on the existing Deep Focus screen — no duplicate
+            // settings surface is created here.
+            if (onOpenDeepFocus != null) {
+                val sessionEndAt = state.deepFocusSessionEndAt
+                val deepFocusStatus = when {
+                    sessionEndAt != null && !state.deepFocusAccessibilityEnabled ->
+                        "Running · service off — not blocking"
+                    sessionEndAt != null ->
+                        "Active · ends ${formatClockTime(sessionEndAt)}"
+                    state.deepFocusEnabled && state.deepFocusBlockedCount > 0 ->
+                        "On · ${state.deepFocusBlockedCount} app(s) to block"
+                    state.deepFocusEnabled -> "On · no apps selected"
+                    else -> "Off"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDeepFocus)
+                        .padding(vertical = AppSpacing.md),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Deep Focus", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = deepFocusStatus,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         }
     }
 }
+
+/** Short local clock label for a session end time (e.g. "4:32 PM"); "" if unformattable. */
+private fun formatClockTime(epochMillis: Long): String = runCatching {
+    Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
+}.getOrDefault("")
 
 @Composable
 private fun TodayHeader(

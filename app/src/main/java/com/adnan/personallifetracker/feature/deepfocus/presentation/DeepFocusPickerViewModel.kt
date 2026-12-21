@@ -33,6 +33,8 @@ class DeepFocusPickerViewModel @Inject constructor(
         val mode: Mode? = null,
         val apps: List<DeepFocusAppEntry> = emptyList(),
         val selected: Set<String> = emptySet(),
+        /** Packages currently in the opposite list (shown so the move is understandable). */
+        val otherSelected: Set<String> = emptySet(),
         val isLoading: Boolean = true,
         val error: String? = null,
     )

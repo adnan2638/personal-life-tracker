@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,15 +22,21 @@ import java.util.Locale
 
 /**
  * Content of the full-screen block screen shown over a blocked app while a session runs.
- * Deliberately minimal: no metrics, no decoration — what is blocked, until when, and the
- * settings exit. There is deliberately no early-end control: a session always runs to its
- * scheduled end time.
+ *
+ * Deliberately minimal and deliberately WITHOUT any settings/management exit (Bug A): the
+ * previous "Deep Focus settings" button finished this activity and launched the main app,
+ * which exposed the blocked app underneath and let the user change session settings from
+ * inside a block. The only exits from here are the system Home gesture/button (provided as
+ * an explicit "Go to Home" button, and also used for the Back key) and the session ending
+ * on schedule. Returning to the blocked app via Recents re-triggers the accessibility
+ * service, which shows this screen again while the session is active.
  */
 @Composable
 fun DeepFocusBlockContent(
     blockedLabel: String,
     remainingMillis: Long,
-    onOpenSettings: () -> Unit,
+    sessionEndAtMillis: Long,
+    onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -56,26 +62,38 @@ fun DeepFocusBlockContent(
             )
             Spacer(Modifier.height(AppSpacing.xs))
             Text(
-                text = if (remainingMillis > 0L) {
-                    "Blocked for another ${formatRemaining(remainingMillis)}"
-                } else {
-                    "This app is on your blocked list"
-                },
+                text = "This app is blocked during Deep Focus",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(AppSpacing.md))
+            Text(
+                text = if (remainingMillis > 0L) {
+                    "Blocked for another ${formatRemaining(remainingMillis)}" +
+                        if (sessionEndAtMillis > 0L) {
+                            " · ends ${formatSessionEnd(sessionEndAtMillis)}"
+                        } else {
+                            ""
+                        }
+                } else {
+                    "This app is on your blocked list"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(AppSpacing.xl))
-            OutlinedButton(
-                onClick = onOpenSettings,
+            Button(
+                onClick = onGoHome,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Deep Focus settings")
+                Text("Go to Home")
             }
             Spacer(Modifier.height(AppSpacing.xl))
             Text(
                 text = "Emergency calls, the notification shade, Home, and system settings " +
-                    "always stay available. The session also ends automatically at its " +
-                    "scheduled time.",
+                    "always stay available. This screen cannot change Deep Focus settings; " +
+                    "open Personal Life Tracker from Home to manage a session. It also ends " +
+                    "automatically at its scheduled time.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

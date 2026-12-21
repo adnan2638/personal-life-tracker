@@ -129,10 +129,54 @@ object DeepFocusPolicy {
             0L
         }
 
+    // ── Blocked / Always Allowed mutual exclusion (Bug B) ───────────────────
+    //
+    // One package can never be in both lists at once. Adding a package to either list
+    // atomically removes it from the other. For legacy stored data that already contains an
+    // overlap, the single precedence rule is: **Always Allowed wins** (the package is removed
+    // from Blocked) — matching the historic [shouldBlock] behaviour, so reconciling legacy
+    // data never suddenly starts blocking an app the user also allowed.
+
+    /** Returns [config] with [packages] as the blocked set and any overlap removed from Allowed. */
+    fun withBlockedPackages(config: DeepFocusConfig, packages: Set<String>): DeepFocusConfig =
+        config.copy(
+            blockedPackages = packages,
+            allowedPackages = config.allowedPackages - packages,
+        )
+
+    /** Returns [config] with [packages] as the allowed set and any overlap removed from Blocked. */
+    fun withAllowedPackages(config: DeepFocusConfig, packages: Set<String>): DeepFocusConfig =
+        config.copy(
+            allowedPackages = packages,
+            blockedPackages = config.blockedPackages - packages,
+        )
+
+    /**
+     * Removes legacy overlaps from a stored config, Allowed winning. Idempotent: a config
+     * written by the mutually-exclusive writers is returned unchanged.
+     */
+    fun reconcileLegacyOverrides(config: DeepFocusConfig): DeepFocusConfig {
+        val overlap = config.blockedPackages intersect config.allowedPackages
+        if (overlap.isEmpty()) return config
+        return config.copy(blockedPackages = config.blockedPackages - overlap)
+    }
+
+    /** Session snapshot with the same precedence: an allowed package is never also blocked. */
+    fun reconcileSessionOverrides(session: DeepFocusSession): DeepFocusSession {
+        val overlap = session.blockedPackages intersect session.allowedPackages
+        if (overlap.isEmpty()) return session
+        return session.copy(blockedPackages = session.blockedPackages - overlap)
+    }
+
     /**
      * The one blocking decision. True only when every safety check passes: the master switch is
      * ON, a valid session is running, the foreground package is on the user's blocked list,
      * and it is neither whitelisted, essential, an input method, nor this app itself.
+     *
+     * Note on overlap: new sessions can no longer contain a package in both lists (see the
+     * mutual-exclusion helpers above), but a stored legacy session might. The Allowed check
+     * below is the safety net and implements the one legacy precedence rule — Allowed wins —
+     * so a legacy overlap can never block an app.
      */
     fun shouldBlock(
         featureEnabled: Boolean,
