@@ -98,8 +98,13 @@ fun DeepFocusAppPickerRoute(
             )
             Text(
                 text = when (mode) {
-                    Mode.BLOCKED -> "Apps here are blocked while a Deep Focus session runs."
-                    Mode.ALLOWED -> "Apps here are never blocked, even if also selected as blocked."
+                    Mode.BLOCKED ->
+                        "Apps here are blocked while a Deep Focus session runs. An app " +
+                            "cannot be in both lists — selecting it here removes it from " +
+                            "Always allowed."
+                    Mode.ALLOWED ->
+                        "Apps here are never blocked during a session. An app cannot be " +
+                            "in both lists — selecting it here removes it from Blocked apps."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

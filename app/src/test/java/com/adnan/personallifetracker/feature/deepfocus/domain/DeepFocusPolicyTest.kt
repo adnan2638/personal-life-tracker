@@ -225,6 +225,83 @@ class DeepFocusPolicyTest {
         assertNotNull(DeepFocusPolicy.sanitize(session(), t0))
     }
 
+    // ── Blocked / Always Allowed mutual exclusion (Bug B) ───────────────────
+
+    @Test
+    fun adding_to_blocked_removes_the_same_package_from_allowed() {
+        val config = DeepFocusConfig(
+            enabled = true,
+            blockedPackages = setOf("com.a.app"),
+            allowedPackages = setOf(blockedApp, "com.b.app"),
+        )
+
+        val next = DeepFocusPolicy.withBlockedPackages(config, setOf(blockedApp))
+
+        assertEquals(setOf(blockedApp), next.blockedPackages)
+        assertEquals(setOf("com.b.app"), next.allowedPackages)
+    }
+
+    @Test
+    fun adding_to_allowed_removes_the_same_package_from_blocked() {
+        val config = DeepFocusConfig(
+            enabled = true,
+            blockedPackages = setOf(blockedApp, "com.b.app"),
+            allowedPackages = setOf("com.a.app"),
+        )
+
+        val next = DeepFocusPolicy.withAllowedPackages(config, setOf(blockedApp))
+
+        assertEquals(setOf(blockedApp), next.allowedPackages)
+        assertEquals(setOf("com.b.app"), next.blockedPackages)
+    }
+
+    @Test
+    fun mutual_exclusion_helpers_never_produce_an_overlap() {
+        val config = DeepFocusConfig(
+            blockedPackages = setOf("com.a.app", "com.b.app"),
+            allowedPackages = setOf("com.b.app", "com.c.app"),
+        )
+
+        val afterBlocked = DeepFocusPolicy.withBlockedPackages(config, setOf("com.c.app"))
+        val afterAllowed = DeepFocusPolicy.withAllowedPackages(afterBlocked, setOf("com.a.app"))
+
+        assertTrue(afterBlocked.blockedPackages intersect afterBlocked.allowedPackages.isEmpty())
+        assertTrue(afterAllowed.blockedPackages intersect afterAllowed.allowedPackages.isEmpty())
+        // Disabling/toggling one side off must not resurrect the other side.
+        val toggledOff = DeepFocusPolicy.withAllowedPackages(afterAllowed, emptySet())
+        assertEquals("com.c.app", toggledOff.blockedPackages.single())
+    }
+
+    @Test
+    fun legacy_overlap_is_reconciled_with_allowed_winning() {
+        val legacy = DeepFocusConfig(
+            enabled = true,
+            blockedPackages = setOf(blockedApp, "com.b.app"),
+            allowedPackages = setOf(blockedApp),
+        )
+
+        val reconciled = DeepFocusPolicy.reconcileLegacyOverrides(legacy)
+
+        assertEquals(setOf("com.b.app"), reconciled.blockedPackages)
+        assertEquals(setOf(blockedApp), reconciled.allowedPackages)
+        // Idempotent: reconciling a clean config changes nothing.
+        assertEquals(reconciled, DeepFocusPolicy.reconcileLegacyOverrides(reconciled))
+    }
+
+    @Test
+    fun legacy_session_overlap_never_blocks_the_allowed_package() {
+        val legacySession = session(
+            blocked = setOf(blockedApp, "com.b.app"),
+            allowed = setOf(blockedApp),
+        )
+
+        val reconciled = DeepFocusPolicy.reconcileSessionOverrides(legacySession)
+
+        assertEquals(setOf("com.b.app"), reconciled.blockedPackages)
+        assertFalse(DeepFocusPolicy.shouldBlock(true, reconciled, blockedApp, t0 + 1_000L, ownPackage))
+        assertTrue(DeepFocusPolicy.shouldBlock(true, reconciled, "com.b.app", t0 + 1_000L, ownPackage))
+    }
+
     private val callPackages = listOf(
         "com.android.dialer",
         "com.google.android.dialer",

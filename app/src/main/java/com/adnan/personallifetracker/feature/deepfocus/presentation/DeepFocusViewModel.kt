@@ -128,6 +128,12 @@ class DeepFocusViewModel @Inject constructor(
     fun startSession(duration: DeepFocusDuration) {
         viewModelScope.launch {
             runCatching {
+                // Never arm blocking the platform cannot enforce (Bug C): re-read the real
+                // accessibility state at start time rather than trusting a stale snapshot.
+                require(permissionSource.accessibilityStatus() ==
+                    DeepFocusAccessibilityStatus.ENABLED) {
+                    "Enable the accessibility service first — without it, no app can be blocked."
+                }
                 val session = startSessionUseCase(duration)
                 notifier.showSessionActive(session.endAtEpochMillis)
                 _message.value = "Session started — apps stay blocked until the session ends."

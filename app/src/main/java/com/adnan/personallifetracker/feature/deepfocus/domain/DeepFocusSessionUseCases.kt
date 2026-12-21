@@ -20,11 +20,15 @@ class StartDeepFocusSessionUseCase(
             "Select at least one app to block before starting a session."
         }
         val start = nowMillis()
-        val session = DeepFocusSession(
-            startedAtEpochMillis = start,
-            endAtEpochMillis = start + duration.durationMillis,
-            blockedPackages = config.blockedPackages,
-            allowedPackages = config.allowedPackages,
+        // Snapshot defensively reconciled (Bug B): even if a legacy stored config somehow
+        // contained an overlap, the running session never blocks an allowed package.
+        val session = DeepFocusPolicy.reconcileSessionOverrides(
+            DeepFocusSession(
+                startedAtEpochMillis = start,
+                endAtEpochMillis = start + duration.durationMillis,
+                blockedPackages = config.blockedPackages,
+                allowedPackages = config.allowedPackages,
+            ),
         )
         repository.saveSession(session)
         return session

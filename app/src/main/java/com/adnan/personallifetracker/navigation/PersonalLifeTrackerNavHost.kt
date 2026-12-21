@@ -214,6 +214,11 @@ fun PersonalLifeTrackerNavHost(
                     },
                     onOpenPomodoro = { navController.navigate(AppDestination.Pomodoro.route) },
                     onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
+                    onOpenDeepFocus = if (deepFocusVisible) {
+                        { navController.navigate(AppDestination.DeepFocus.route) { launchSingleTop = true } }
+                    } else {
+                        null
+                    },
                     onOpenSettings = {
                         navController.navigate(AppDestination.Settings.route) {
                             launchSingleTop = true
