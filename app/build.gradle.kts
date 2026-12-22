@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -27,8 +27,8 @@ android {
         targetSdk = 35
         // Stable stays at the published v0.5.0 coordinates; only the personal build gets a
         // higher versionCode so it can be sideloaded over the installed v0.5.0.
-        versionCode = if (personalBuild) 7 else 5
-        versionName = if (personalBuild) "0.6.0-personal" else "0.5.0"
+        versionCode = if (personalBuild) 8 else 5
+        versionName = if (personalBuild) "0.7.0-personal" else "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PERSONAL_BUILD", personalBuild.toString())
         // Gates android:enabled on every Deep Focus manifest component: in the stable build the
