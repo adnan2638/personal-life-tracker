@@ -205,12 +205,6 @@ jobs:
             echo '```'
             grep -E '^(gating_stable|gating_personal)=' ci-exits.txt 2>/dev/null || echo "(no gating exits recorded)"
             echo '```'
-            echo
-            echo "## Build log errors (diagnostic)"
-            echo
-            echo '```'
-            { grep -h -E "^e: |FAILURE:|What went wrong|Execution failed|error:" build-stable.log build-personal.log 2>/dev/null | head -200; } || echo "(no build log errors)"
-            echo '```'
           } > docs/CI_VERIFICATION_REPORT.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
