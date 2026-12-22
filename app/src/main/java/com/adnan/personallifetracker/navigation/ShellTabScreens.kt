@@ -35,15 +35,21 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
- * Track hub tab: clean editorial index listing currently implemented tracking modules.
+ * Track hub tab: clean editorial index listing all implemented tracking modules.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackRoute(
     onOpenHabits: () -> Unit,
+    onOpenSalah: () -> Unit = {},
+    onOpenPrayerTimes: () -> Unit = {},
+    onOpenQuran: () -> Unit = {},
+    onOpenTafsir: () -> Unit = {},
+    onOpenStudy: () -> Unit = {},
+    onOpenRoutines: () -> Unit = {},
     onOpenPomodoro: () -> Unit = {},
     onOpenWellbeing: () -> Unit = {},
-    onOpenQuran: () -> Unit = {},
+    onOpenPerformance: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     habitViewModel: HabitViewModel = hiltViewModel(),
     pomodoroViewModel: PomodoroViewModel = hiltViewModel(),
@@ -69,9 +75,20 @@ fun TrackRoute(
         "${pomodoroState.summary.completedFocusSessions} sessions · ${pomodoroState.summary.totalFocusMinutes} min today"
     }
 
-    val quranSubtitle = quranState.overview?.let { overview ->
-        "${overview.todayPlan.completedCount} of ${overview.todayPlan.totalCount} Surahs completed today"
-    } ?: "Daily rolling Tilawat"
+    val quranSubtitle = "Surah ${quranState.readingState.currentSurah}, Ayah ${quranState.readingState.currentAyah} · ${quranState.readingStats.todayAyahs} Ayahs today"
+
+    val modules = listOf(
+        Triple("Habits", habitSubtitle, onOpenHabits),
+        Triple("Daily Salah", "Track Fajr, Dhuhr, Asr, Maghrib, and Isha", onOpenSalah),
+        Triple("Prayer Times", "Calculated daily schedule, sunrise & sunset", onOpenPrayerTimes),
+        Triple("Quran Reading", quranSubtitle, onOpenQuran),
+        Triple("Tafsir Tracker", "Track Surah/Ayah study & notes", onOpenTafsir),
+        Triple("Study Time", "Subject-wise study timer & daily target", onOpenStudy),
+        Triple("Routines & Workouts", "Custom weekly exercise & routine builder", onOpenRoutines),
+        Triple("Pomodoro Focus", pomodoroSubtitle, onOpenPomodoro),
+        Triple("Digital Wellbeing", "Daily device & foreground app usage", onOpenWellbeing),
+        Triple("Performance Ranking", "Personal daily score & progress trends", onOpenPerformance),
+    )
 
     Scaffold(
         topBar = {
@@ -96,7 +113,7 @@ fun TrackRoute(
         ) {
             item {
                 Text(
-                    text = "CONSISTENCY & ROUTINES",
+                    text = "MODULES & TRACKERS",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
@@ -106,51 +123,12 @@ fun TrackRoute(
                 )
             }
 
-            item {
+            items(modules.size) { index ->
+                val (title, subtitle, onClick) = modules[index]
                 TrackModuleRow(
-                    title = "Habits",
-                    subtitle = habitSubtitle,
-                    onClick = onOpenHabits,
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-            }
-
-            item {
-                TrackModuleRow(
-                    title = "Pomodoro Focus",
-                    subtitle = pomodoroSubtitle,
-                    onClick = onOpenPomodoro,
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-            }
-
-            // Hidden entirely while the Daily 3 Surah toggle is OFF (or still undecided):
-            // the sequence and its entry points stop with the setting.
-            if (!quranState.isLoading && quranState.isEnabled) {
-                item {
-                    TrackModuleRow(
-                        title = "Quran Tilawat",
-                        subtitle = quranSubtitle,
-                        onClick = onOpenQuran,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-            }
-
-            item {
-                TrackModuleRow(
-                    title = "Digital Wellbeing",
-                    subtitle = "Daily device & foreground app usage",
-                    onClick = onOpenWellbeing,
+                    title = title,
+                    subtitle = subtitle,
+                    onClick = onClick,
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = AppSpacing.lg),
@@ -171,7 +149,7 @@ private fun TrackModuleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.lg),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

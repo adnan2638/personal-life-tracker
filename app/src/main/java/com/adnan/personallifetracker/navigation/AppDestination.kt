@@ -40,9 +40,16 @@ sealed interface AppDestination {
     data object Pomodoro : AppDestination { override val route = "track/pomodoro" }
     data object Wellbeing : AppDestination { override val route = "track/wellbeing" }
     data object Quran : AppDestination { override val route = "track/quran" }
+    data object Salah : AppDestination { override val route = "track/salah" }
+    data object PrayerTimes : AppDestination { override val route = "track/prayer-times" }
+    data object Tafsir : AppDestination { override val route = "track/tafsir" }
+    data object Study : AppDestination { override val route = "track/study" }
+    data object Routines : AppDestination { override val route = "track/routines" }
+    data object Performance : AppDestination { override val route = "track/performance" }
 
     // Settings, Data Safety & What's New destinations
     data object Settings : AppDestination { override val route = "settings" }
+    data object PermissionSetup : AppDestination { override val route = "settings/permissions" }
     data object DataSafety : AppDestination { override val route = "settings/data-safety" }
     data object WhatsNew : AppDestination { override val route = "settings/whats-new" }
     data object Reminders : AppDestination { override val route = "settings/reminders" }

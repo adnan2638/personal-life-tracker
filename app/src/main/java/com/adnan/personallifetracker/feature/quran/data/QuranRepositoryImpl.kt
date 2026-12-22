@@ -3,7 +3,11 @@ package com.adnan.personallifetracker.feature.quran.data
 import com.adnan.personallifetracker.feature.quran.data.local.QuranConfigEntity
 import com.adnan.personallifetracker.feature.quran.data.local.QuranDailyCompletionEntity
 import com.adnan.personallifetracker.feature.quran.data.local.QuranDao
+import com.adnan.personallifetracker.feature.quran.data.local.QuranReadingLogEntity
+import com.adnan.personallifetracker.feature.quran.data.local.QuranReadingStateEntity
 import com.adnan.personallifetracker.feature.quran.domain.QuranCompletionRecord
+import com.adnan.personallifetracker.feature.quran.domain.QuranReadingLog
+import com.adnan.personallifetracker.feature.quran.domain.QuranReadingState
 import com.adnan.personallifetracker.feature.quran.domain.QuranRepository
 import java.time.LocalDate
 import javax.inject.Inject
@@ -60,4 +64,66 @@ class QuranRepositoryImpl @Inject constructor(
     override suspend fun undoSurahCompletion(date: LocalDate, surahNumber: Int) {
         dao.deleteCompletion(date = date.toString(), surahNumber = surahNumber)
     }
+
+    override fun observeReadingState(): Flow<QuranReadingState> =
+        dao.observeReadingState().map { entity -> entity?.toDomain() ?: QuranReadingState() }
+
+    override suspend fun getReadingState(): QuranReadingState =
+        dao.getReadingState()?.toDomain() ?: QuranReadingState()
+
+    override suspend fun saveReadingState(state: QuranReadingState) {
+        dao.upsertReadingState(state.toEntity())
+    }
+
+    override fun observeReadingLogs(): Flow<List<QuranReadingLog>> =
+        dao.observeReadingLogs().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun recordReadingLog(log: QuranReadingLog) {
+        dao.insertReadingLog(log.toEntity())
+    }
 }
+
+private fun QuranReadingStateEntity.toDomain(): QuranReadingState =
+    QuranReadingState(
+        startSurah = startSurah,
+        startAyah = startAyah,
+        dailyAyahTarget = dailyAyahTarget,
+        currentSurah = currentSurah,
+        currentAyah = currentAyah,
+        totalAyahsRead = totalAyahsRead,
+        updatedAt = updatedAt,
+    )
+
+private fun QuranReadingState.toEntity(): QuranReadingStateEntity =
+    QuranReadingStateEntity(
+        id = "default",
+        startSurah = startSurah,
+        startAyah = startAyah,
+        dailyAyahTarget = dailyAyahTarget,
+        currentSurah = currentSurah,
+        currentAyah = currentAyah,
+        totalAyahsRead = totalAyahsRead,
+        updatedAt = updatedAt,
+    )
+
+private fun QuranReadingLogEntity.toDomain(): QuranReadingLog =
+    QuranReadingLog(
+        id = id,
+        date = date,
+        surahNumber = surahNumber,
+        startAyah = startAyah,
+        endAyah = endAyah,
+        ayahCount = ayahCount,
+        completedAt = completedAt,
+    )
+
+private fun QuranReadingLog.toEntity(): QuranReadingLogEntity =
+    QuranReadingLogEntity(
+        id = id,
+        date = date,
+        surahNumber = surahNumber,
+        startAyah = startAyah,
+        endAyah = endAyah,
+        ayahCount = ayahCount,
+        completedAt = completedAt,
+    )

@@ -53,11 +53,25 @@ class DataStoreDeepFocusRepository @Inject constructor(
     }
 
     override suspend fun setBlockedPackages(packages: Set<String>) {
-        dataStore.edit { prefs -> prefs[KEY_BLOCKED] = packages }
+        dataStore.edit { prefs ->
+            prefs[KEY_BLOCKED] = packages
+            val currentAllowed = prefs[KEY_ALLOWED] ?: emptySet()
+            val cleanedAllowed = currentAllowed - packages
+            if (cleanedAllowed != currentAllowed) {
+                prefs[KEY_ALLOWED] = cleanedAllowed
+            }
+        }
     }
 
     override suspend fun setAllowedPackages(packages: Set<String>) {
-        dataStore.edit { prefs -> prefs[KEY_ALLOWED] = packages }
+        dataStore.edit { prefs ->
+            prefs[KEY_ALLOWED] = packages
+            val currentBlocked = prefs[KEY_BLOCKED] ?: emptySet()
+            val cleanedBlocked = currentBlocked - packages
+            if (cleanedBlocked != currentBlocked) {
+                prefs[KEY_BLOCKED] = cleanedBlocked
+            }
+        }
     }
 
     override suspend fun saveSession(session: DeepFocusSession) {

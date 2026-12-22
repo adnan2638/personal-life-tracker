@@ -18,8 +18,22 @@ import com.adnan.personallifetracker.feature.pomodoro.data.local.PomodoroTimerSt
 import com.adnan.personallifetracker.feature.quran.data.local.QuranConfigEntity
 import com.adnan.personallifetracker.feature.quran.data.local.QuranDailyCompletionEntity
 import com.adnan.personallifetracker.feature.quran.data.local.QuranDao
+import com.adnan.personallifetracker.feature.quran.data.local.QuranReadingLogEntity
+import com.adnan.personallifetracker.feature.quran.data.local.QuranReadingStateEntity
 import com.adnan.personallifetracker.feature.reminders.data.local.ReminderDao
 import com.adnan.personallifetracker.feature.reminders.data.local.ReminderEntity
+import com.adnan.personallifetracker.feature.routines.data.local.RoutineCompletionEntity
+import com.adnan.personallifetracker.feature.routines.data.local.RoutineDao
+import com.adnan.personallifetracker.feature.routines.data.local.RoutineItemEntity
+import com.adnan.personallifetracker.feature.salah.data.local.SalahDao
+import com.adnan.personallifetracker.feature.salah.data.local.SalahRecordEntity
+import com.adnan.personallifetracker.feature.study.data.local.StudyDao
+import com.adnan.personallifetracker.feature.study.data.local.StudySessionEntity
+import com.adnan.personallifetracker.feature.study.data.local.StudySubjectEntity
+import com.adnan.personallifetracker.feature.study.data.local.StudyTimerStateEntity
+import com.adnan.personallifetracker.feature.tafsir.data.local.TafsirDao
+import com.adnan.personallifetracker.feature.tafsir.data.local.TafsirEntryEntity
+import com.adnan.personallifetracker.feature.tafsir.data.local.TafsirPositionEntity
 
 @Database(
     entities = [
@@ -33,8 +47,18 @@ import com.adnan.personallifetracker.feature.reminders.data.local.ReminderEntity
         PomodoroSessionEntity::class,
         QuranConfigEntity::class,
         QuranDailyCompletionEntity::class,
+        QuranReadingStateEntity::class,
+        QuranReadingLogEntity::class,
+        SalahRecordEntity::class,
+        TafsirPositionEntity::class,
+        TafsirEntryEntity::class,
+        StudySubjectEntity::class,
+        StudyTimerStateEntity::class,
+        StudySessionEntity::class,
+        RoutineItemEntity::class,
+        RoutineCompletionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -46,4 +70,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun pomodoroDao(): PomodoroDao
     abstract fun quranDao(): QuranDao
+    abstract fun salahDao(): SalahDao
+    abstract fun tafsirDao(): TafsirDao
+    abstract fun studyDao(): StudyDao
+    abstract fun routineDao(): RoutineDao
 }

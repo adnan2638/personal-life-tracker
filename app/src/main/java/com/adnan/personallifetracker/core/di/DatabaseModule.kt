@@ -8,6 +8,10 @@ import com.adnan.personallifetracker.core.database.AppDatabase
 import com.adnan.personallifetracker.feature.goals.data.local.GoalDao
 import com.adnan.personallifetracker.feature.pomodoro.data.local.PomodoroDao
 import com.adnan.personallifetracker.feature.quran.data.local.QuranDao
+import com.adnan.personallifetracker.feature.routines.data.local.RoutineDao
+import com.adnan.personallifetracker.feature.salah.data.local.SalahDao
+import com.adnan.personallifetracker.feature.study.data.local.StudyDao
+import com.adnan.personallifetracker.feature.tafsir.data.local.TafsirDao
 import com.adnan.personallifetracker.feature.tasks.data.local.TaskCategoryDao
 import com.adnan.personallifetracker.feature.reminders.data.local.ReminderDao
 import com.adnan.personallifetracker.feature.tasks.data.local.TaskDao
@@ -121,7 +125,76 @@ object DatabaseModule {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_quran_daily_completion_date` ON `quran_daily_completion` (`date`)")
     } }
-    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2, migration2To3, migration3To4, migration4To5, migration5To6).build()
+    private val migration6To7 = object : Migration(6, 7) { override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `quran_reading_state` (" +
+                "`id` TEXT NOT NULL, `startSurah` INTEGER NOT NULL, `startAyah` INTEGER NOT NULL, " +
+                "`dailyAyahTarget` INTEGER NOT NULL, `currentSurah` INTEGER NOT NULL, `currentAyah` INTEGER NOT NULL, " +
+                "`totalAyahsRead` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `quran_reading_log` (" +
+                "`id` TEXT NOT NULL, `date` TEXT NOT NULL, `surahNumber` INTEGER NOT NULL, " +
+                "`startAyah` INTEGER NOT NULL, `endAyah` INTEGER NOT NULL, `ayahCount` INTEGER NOT NULL, " +
+                "`completedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_quran_reading_log_date` ON `quran_reading_log` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_quran_reading_log_surahNumber` ON `quran_reading_log` (`surahNumber`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `salah_record` (" +
+                "`date` TEXT NOT NULL, `prayer` TEXT NOT NULL, `completed` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`, `prayer`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_salah_record_date` ON `salah_record` (`date`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `tafsir_position` (" +
+                "`id` TEXT NOT NULL, `lastSurah` INTEGER NOT NULL, `lastAyah` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `tafsir_entry` (" +
+                "`id` TEXT NOT NULL, `date` TEXT NOT NULL, `surahNumber` INTEGER NOT NULL, " +
+                "`startAyah` INTEGER NOT NULL, `endAyah` INTEGER NOT NULL, `notes` TEXT, " +
+                "`completedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_tafsir_entry_date` ON `tafsir_entry` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_tafsir_entry_surahNumber` ON `tafsir_entry` (`surahNumber`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `study_subject` (" +
+                "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`archivedAt` INTEGER, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_subject_archivedAt` ON `study_subject` (`archivedAt`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `study_timer_state` (" +
+                "`id` TEXT NOT NULL, `subjectId` TEXT, `subjectName` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`startedAtMillis` INTEGER, `accumulatedMillis` INTEGER NOT NULL, `lastResumedAtMillis` INTEGER, " +
+                "`deepFocusLinked` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `study_session` (" +
+                "`id` TEXT NOT NULL, `date` TEXT NOT NULL, `subjectId` TEXT, `subjectName` TEXT NOT NULL, " +
+                "`durationMinutes` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `completedAt` INTEGER NOT NULL, " +
+                "`deepFocusLinked` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_session_date` ON `study_session` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_session_subjectId` ON `study_session` (`subjectId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `routine_item` (" +
+                "`id` TEXT NOT NULL, `dayOfWeek` INTEGER NOT NULL, `category` TEXT NOT NULL, " +
+                "`name` TEXT NOT NULL, `sets` INTEGER, `reps` INTEGER, `weightKg` REAL, " +
+                "`sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `archivedAt` INTEGER, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_routine_item_dayOfWeek` ON `routine_item` (`dayOfWeek`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_routine_item_archivedAt` ON `routine_item` (`archivedAt`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `routine_completion` (" +
+                "`date` TEXT NOT NULL, `itemId` TEXT NOT NULL, `completedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`date`, `itemId`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_routine_completion_date` ON `routine_completion` (`date`)")
+    } }
+    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "personal-life-tracker.db").addMigrations(migration1To2, migration2To3, migration3To4, migration4To5, migration5To6, migration6To7).build()
     @Provides fun provideTaskDao(database: AppDatabase): TaskDao = database.taskDao()
     @Provides fun provideTaskCategoryDao(database: AppDatabase): TaskCategoryDao = database.taskCategoryDao()
     @Provides fun provideHabitDao(database: AppDatabase): com.adnan.personallifetracker.feature.habits.data.local.HabitDao = database.habitDao()
@@ -129,4 +202,8 @@ object DatabaseModule {
     @Provides fun provideReminderDao(database: AppDatabase): ReminderDao = database.reminderDao()
     @Provides fun providePomodoroDao(database: AppDatabase): PomodoroDao = database.pomodoroDao()
     @Provides fun provideQuranDao(database: AppDatabase): QuranDao = database.quranDao()
+    @Provides fun provideSalahDao(database: AppDatabase): SalahDao = database.salahDao()
+    @Provides fun provideTafsirDao(database: AppDatabase): TafsirDao = database.tafsirDao()
+    @Provides fun provideStudyDao(database: AppDatabase): StudyDao = database.studyDao()
+    @Provides fun provideRoutineDao(database: AppDatabase): RoutineDao = database.routineDao()
 }

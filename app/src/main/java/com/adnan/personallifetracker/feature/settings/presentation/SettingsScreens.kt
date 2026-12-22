@@ -68,6 +68,7 @@ fun SettingsRoute(
     onOpenReminders: () -> Unit,
     onOpenAppUpdate: () -> Unit,
     onBack: () -> Unit,
+    onOpenPermissionSetup: () -> Unit = {},
     onOpenDeepFocus: (() -> Unit)? = null,
     viewModel: DataSafetyViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
@@ -179,6 +180,19 @@ fun SettingsRoute(
                 title = "Reminders & Notifications",
                 subtitle = "Review every task and habit reminder, delivery permissions, and re-arm scheduling",
                 onClick = onOpenReminders,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            Spacer(Modifier.height(AppSpacing.lg))
+
+            SettingsSectionHeader("PERMISSIONS")
+            SettingsActionRow(
+                title = "Permission Setup Manager",
+                subtitle = "Review and enable Notifications, Usage Access, Exact Alarms, and Battery settings",
+                onClick = onOpenPermissionSetup,
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = AppSpacing.lg),
