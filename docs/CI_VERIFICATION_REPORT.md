@@ -1,8 +1,8 @@
 # Android verification report
 
-- Commit: `f81b2e2627ac490251700829bb8d0ccad91ddd33`
-- Run: https://github.com/adnan2638/personal-life-tracker/actions/runs/51908678256
-- Date: 2026-12-26T06:27:10Z
+- Commit: `de61546f937a49b1031aa1c3880ae9c9afa706f2`
+- Run: https://github.com/adnan2638/personal-life-tracker/actions/runs/51909178811
+- Date: 2026-12-26T06:31:14Z
 
 ## Exit codes
 
@@ -45,14 +45,14 @@ gating_personal=0
 ## Build log tail — stable (last 60 lines)
 
 ```
+> Task :app:mergeDebugResources
 > Task :app:parseDebugLocalResources
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
-> Task :app:processDebugManifestForPackage
-> Task :app:processDebugResources
-> Task :app:javaPreCompileDebug
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
 > Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
 > Task :app:mergeDebugShaders
 > Task :app:compileDebugShaders NO-SOURCE
@@ -60,23 +60,23 @@ gating_personal=0
 > Task :app:mergeDebugAssets
 > Task :app:compressDebugAssets
 > Task :app:desugarDebugFileDependencies
-> Task :app:mergeDebugJniLibFolders
+> Task :app:processDebugResources
 > Task :app:checkDebugDuplicateClasses
-> Task :app:mergeDebugNativeLibs
 > Task :app:kspDebugKotlin
 > Task :app:mergeExtDexDebug
+> Task :app:mergeDebugJniLibFolders
 > Task :app:mergeLibDexDebug
+> Task :app:mergeDebugNativeLibs
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
 
 > Task :app:stripDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so.
 
-> Task :app:validateSigningDebug
-> Task :app:writeDebugAppMetadata
-> Task :app:writeDebugSigningConfigVersions
 > Task :app:compileDebugKotlin
 w: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/MainActivity.kt:66:16 'fun setStatusBarColor(p0: Int): Unit' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/MainActivity.kt:67:16 'fun setNavigationBarColor(p0: Int): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/feature/deepfocus/platform/DeepFocusOverlayController.kt:146:13 'fun setBackgroundDrawable(p0: Drawable!): Unit' is deprecated. Deprecated in Java.
 
 > Task :app:compileDebugJavaWithJavac
 > Task :app:hiltAggregateDepsDebug
@@ -101,7 +101,7 @@ w: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/
 > Task :app:transformDebugUnitTestClassesWithAsm
 > Task :app:testDebugUnitTest
 
-BUILD SUCCESSFUL in 3m 31s
+BUILD SUCCESSFUL in 2m 41s
 50 actionable tasks: 50 executed
 --- stable apk outputs ---
 app/build/outputs/apk/debug/app-debug.apk
