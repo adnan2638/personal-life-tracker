@@ -85,7 +85,7 @@ class DeepFocusOverlayController(
         val density = context.resources.displayMetrics.density
         fun dp(value: Float): Int = (value * density).toInt()
 
-        val background = if (night) Color.parseColor("#121413") else Color.parseColor("#FAF8F4")
+        val screenColor = if (night) Color.parseColor("#121413") else Color.parseColor("#FAF8F4")
         val primaryText = if (night) Color.parseColor("#E3E5E3") else Color.parseColor("#1A1C1B")
         val secondaryText = if (night) Color.parseColor("#C1C5C2") else Color.parseColor("#444846")
         val accent = if (night) Color.parseColor("#6FD3C0") else Color.parseColor("#0E7C74")
@@ -94,7 +94,7 @@ class DeepFocusOverlayController(
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(background)
+            setBackgroundColor(screenColor)
             setPadding(dp(24f), dp(24f), dp(24f), dp(24f))
         }
 
@@ -143,7 +143,7 @@ class DeepFocusOverlayController(
             text = "Go to Home"
             setTextColor(onAccent)
             textSize = 16f
-            background = buttonBackground
+            setBackgroundDrawable(buttonBackground)
             setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
