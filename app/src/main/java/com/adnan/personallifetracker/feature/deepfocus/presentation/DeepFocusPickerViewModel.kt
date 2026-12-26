@@ -80,6 +80,8 @@ class DeepFocusPickerViewModel @Inject constructor(
         if (modeFlow.value == mode) return
         modeFlow.value = mode
         viewModelScope.launch {
+            runCatching { pruneUninstalledSelections() }
+                .onFailure { _error.value = it.message }
             val apps = withContext(Dispatchers.IO) {
                 runCatching { appCatalog.launchableApps() }.getOrDefault(emptyList())
             }
@@ -90,27 +92,32 @@ class DeepFocusPickerViewModel @Inject constructor(
     fun toggle(packageName: String) {
         viewModelScope.launch {
             runCatching {
-                val config = repository.getConfig()
+                // Atomic repository toggle (single DataStore transaction): rapid taps can
+                // no longer overwrite each other through a read-then-write race.
                 when (modeFlow.value) {
-                    Mode.BLOCKED -> {
-                        val next = if (packageName in config.blockedPackages) {
-                            config.blockedPackages - packageName
-                        } else {
-                            config.blockedPackages + packageName
-                        }
-                        repository.setBlockedPackages(next)
-                    }
-                    Mode.ALLOWED -> {
-                        val next = if (packageName in config.allowedPackages) {
-                            config.allowedPackages - packageName
-                        } else {
-                            config.allowedPackages + packageName
-                        }
-                        repository.setAllowedPackages(next)
-                    }
+                    Mode.BLOCKED -> repository.toggleBlockedPackage(packageName)
+                    Mode.ALLOWED -> repository.toggleAllowedPackage(packageName)
                     null -> Unit
                 }
             }.onFailure { _error.value = it.message }
+        }
+    }
+
+    /**
+     * Drops stored selections for apps that are no longer installed (uninstalled since they
+     * were picked). Persisted once on load so stale packages never satisfy "at least one
+     * blocked app" and never show as ghost selections.
+     */
+    private suspend fun pruneUninstalledSelections() {
+        // PackageManager lookups are IPC: keep them off the main thread.
+        withContext(Dispatchers.IO) {
+            val config = repository.getConfig()
+            val blocked = config.blockedPackages
+            val allowed = config.allowedPackages
+            val keptBlocked = blocked.filter { appCatalog.isInstalled(it) }.toSet()
+            val keptAllowed = allowed.filter { appCatalog.isInstalled(it) }.toSet()
+            if (keptBlocked != blocked) repository.setBlockedPackages(keptBlocked)
+            if (keptAllowed != allowed) repository.setAllowedPackages(keptAllowed)
         }
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,12 @@ fun DeepFocusRoute(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showAccessibilityConsent by remember { mutableStateOf(false) }
-    var selectedDuration by remember { mutableStateOf(DeepFocusDuration.MINUTES_30) }
+    // Duration choice survives rotation/process recreation (stored by enum name).
+    var selectedDurationName by rememberSaveable {
+        mutableStateOf(DeepFocusDuration.MINUTES_30.name)
+    }
+    val selectedDuration = DeepFocusDuration.entries
+        .firstOrNull { it.name == selectedDurationName } ?: DeepFocusDuration.MINUTES_30
 
     // Local 1 Hz clock for the session countdown (the state holds only the end timestamp).
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -76,6 +82,15 @@ fun DeepFocusRoute(
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(1_000L)
+        }
+    }
+
+    // When the clock reaches the scheduled end while this screen is open, clear the stored
+    // session even if neither the service nor the block screen is running to notice first.
+    val sessionEndAt = state.sessionEndAt
+    LaunchedEffect(nowMillis, sessionEndAt) {
+        if (sessionEndAt != null && nowMillis >= sessionEndAt) {
+            viewModel.revalidateExpiredSession()
         }
     }
 
@@ -235,7 +250,7 @@ fun DeepFocusRoute(
                     DurationRow(
                         label = duration.label,
                         selected = selectedDuration == duration,
-                        onSelect = { selectedDuration = duration },
+                        onSelect = { selectedDurationName = duration.name },
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = AppSpacing.lg),

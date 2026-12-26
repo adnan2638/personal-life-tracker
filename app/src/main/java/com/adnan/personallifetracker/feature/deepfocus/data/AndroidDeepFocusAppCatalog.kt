@@ -46,6 +46,20 @@ class AndroidDeepFocusAppCatalog @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    override fun isInstalled(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val pm = context.packageManager
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, 0)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     override fun labelFor(packageName: String): String = runCatching {
         val pm = context.packageManager
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

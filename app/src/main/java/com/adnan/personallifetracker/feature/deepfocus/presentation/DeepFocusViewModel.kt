@@ -13,12 +13,14 @@ import com.adnan.personallifetracker.feature.deepfocus.domain.RevalidateDeepFocu
 import com.adnan.personallifetracker.feature.deepfocus.domain.StartDeepFocusSessionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DeepFocusUiState(
     val isLoading: Boolean = true,
@@ -91,8 +93,43 @@ class DeepFocusViewModel @Inject constructor(
                     if (clearedStaleSession) notifier.cancelSessionNotification()
                 }
                 .onFailure { _error.value = it.message }
+            // Stored selections for apps uninstalled since they were picked are pruned so a
+            // session can never be armed by (or claim to block) a package that no longer
+            // exists. Own-package entries are already stripped by the repository on read.
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val config = repository.getConfig()
+                    val keptBlocked = config.blockedPackages
+                        .filter { appCatalog.isInstalled(it) }
+                        .toSet()
+                    val keptAllowed = config.allowedPackages
+                        .filter { appCatalog.isInstalled(it) }
+                        .toSet()
+                    if (keptBlocked != config.blockedPackages) {
+                        repository.setBlockedPackages(keptBlocked)
+                    }
+                    if (keptAllowed != config.allowedPackages) {
+                        repository.setAllowedPackages(keptAllowed)
+                    }
+                }
+            }.onFailure { _error.value = it.message }
         }
         refreshPermissions()
+    }
+
+    /**
+     * Clears the stored session when the screen's clock shows it has reached its scheduled
+     * end (used when the accessibility service/block screen is not running to notice first).
+     * A still-running session is preserved untouched.
+     */
+    fun revalidateExpiredSession() {
+        viewModelScope.launch {
+            runCatching { RevalidateDeepFocusSessionUseCase(repository)() }
+                .onSuccess { cleared ->
+                    if (cleared) notifier.cancelSessionNotification()
+                }
+                .onFailure { _error.value = it.message }
+        }
     }
 
     /** Re-reads the accessibility status; called whenever the screen resumes. */

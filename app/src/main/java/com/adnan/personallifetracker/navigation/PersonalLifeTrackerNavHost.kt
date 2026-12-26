@@ -44,8 +44,15 @@ import com.adnan.personallifetracker.feature.habits.presentation.HabitDetailsRou
 import com.adnan.personallifetracker.feature.insights.presentation.InsightsRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitFormRoute
 import com.adnan.personallifetracker.feature.habits.presentation.HabitsRoute
+import com.adnan.personallifetracker.feature.performance.presentation.PerformanceRoute
+import com.adnan.personallifetracker.feature.permissions.presentation.PermissionSetupRoute
 import com.adnan.personallifetracker.feature.plan.presentation.PlanRoute
 import com.adnan.personallifetracker.feature.pomodoro.presentation.PomodoroRoute
+import com.adnan.personallifetracker.feature.prayertimes.presentation.PrayerTimesRoute
+import com.adnan.personallifetracker.feature.routines.presentation.RoutineRoute
+import com.adnan.personallifetracker.feature.salah.presentation.SalahRoute
+import com.adnan.personallifetracker.feature.study.presentation.StudyRoute
+import com.adnan.personallifetracker.feature.tafsir.presentation.TafsirRoute
 import com.adnan.personallifetracker.feature.profile.presentation.ProfileOnboardingDialog
 import com.adnan.personallifetracker.feature.profile.presentation.ProfileViewModel
 import com.adnan.personallifetracker.feature.quran.presentation.DailySurahSettingsViewModel
@@ -214,6 +221,8 @@ fun PersonalLifeTrackerNavHost(
                     },
                     onOpenPomodoro = { navController.navigate(AppDestination.Pomodoro.route) },
                     onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
+                    onOpenSalah = { navController.navigate(AppDestination.Salah.route) { launchSingleTop = true } },
+                    onOpenStudy = { navController.navigate(AppDestination.Study.route) { launchSingleTop = true } },
                     onOpenDeepFocus = if (deepFocusVisible) {
                         { navController.navigate(AppDestination.DeepFocus.route) { launchSingleTop = true } }
                     } else {
@@ -248,9 +257,15 @@ fun PersonalLifeTrackerNavHost(
             composable(AppDestination.Track.route) {
                 TrackRoute(
                     onOpenHabits = { navController.navigate(AppDestination.Habits.route) },
+                    onOpenSalah = { navController.navigate(AppDestination.Salah.route) },
+                    onOpenPrayerTimes = { navController.navigate(AppDestination.PrayerTimes.route) },
+                    onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
+                    onOpenTafsir = { navController.navigate(AppDestination.Tafsir.route) },
+                    onOpenStudy = { navController.navigate(AppDestination.Study.route) },
+                    onOpenRoutines = { navController.navigate(AppDestination.Routines.route) },
                     onOpenPomodoro = { navController.navigate(AppDestination.Pomodoro.route) },
                     onOpenWellbeing = { navController.navigate(AppDestination.Wellbeing.route) },
-                    onOpenQuran = { navController.navigate(AppDestination.Quran.route) },
+                    onOpenPerformance = { navController.navigate(AppDestination.Performance.route) },
                     onOpenSettings = {
                         navController.navigate(AppDestination.Settings.route) {
                             launchSingleTop = true
@@ -273,6 +288,26 @@ fun PersonalLifeTrackerNavHost(
                         }
                     },
                 )
+            }
+            // ── Track sub-modules (previously implemented but unreachable: their Track hub
+            // rows had no registered destinations and the callbacks defaulted to no-ops) ──
+            composable(AppDestination.Salah.route) {
+                SalahRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.PrayerTimes.route) {
+                PrayerTimesRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Tafsir.route) {
+                TafsirRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Study.route) {
+                StudyRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Routines.route) {
+                RoutineRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Performance.route) {
+                PerformanceRoute(onBack = { navController.popBackStack() })
             }
 
             // ── Deep Focus (personal experimental build only) ────────────────
@@ -443,6 +478,11 @@ fun PersonalLifeTrackerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenPermissionSetup = {
+                        navController.navigate(AppDestination.PermissionSetup.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenAppUpdate = {
                         navController.navigate(AppDestination.AppUpdate.route) {
                             launchSingleTop = true
@@ -481,6 +521,9 @@ fun PersonalLifeTrackerNavHost(
                     onOpenTask = { taskId -> navController.navigate("tasks/$taskId") },
                     onOpenHabit = { habitId -> navController.navigate("habits/$habitId") },
                 )
+            }
+            composable(AppDestination.PermissionSetup.route) {
+                PermissionSetupRoute(onBack = { navController.popBackStack() })
             }
         }
     }

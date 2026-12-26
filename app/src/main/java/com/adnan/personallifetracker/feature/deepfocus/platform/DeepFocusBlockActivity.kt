@@ -22,21 +22,26 @@ import kotlinx.coroutines.flow.collect
 /**
  * Full-screen block surface launched over a blocked app while a Deep Focus session is active.
  *
- * Safety model (Bug A):
- *  - It closes itself as soon as the session ends — expired (handled below) or cleared by
- *    restart cleanup — because it observes the stored session.
- *  - There is deliberately no early-end control and NO settings exit here: the previous
- *    "Deep Focus settings" button launched the main activity and finished this one, which
- *    exposed the blocked app underneath (e.g. Messenger became usable) and allowed changing
- *    session settings from inside a block. Settings are only reachable by leaving to Home
- *    and opening the app normally, like any other app.
+ * Safety model:
+ *  - It closes itself only when the session actually ends: the local clock reaches the known
+ *    session end (which also clears the stored session), or no session was ever observed.
+ *    A transient null from the session flow (e.g. a DataStore IOException mapping to empty
+ *    preferences) while the last known session is still inside its window does NOT finish
+ *    this screen — finishing would expose the blocked app underneath, the exact failure this
+ *    guards against. The countdown keeps running from the last known end time instead, and
+ *    the accessibility service re-covers instantly if this activity is ever gone early.
+ *  - There is deliberately no early-end control and NO settings exit here: a previous
+ *    "Deep Focus settings" button launched the main activity and finished this one, exposing
+ *    the blocked app underneath and allowing session changes from inside a block. Settings
+ *    are only reachable by leaving to Home and opening the app normally, like any other app.
  *  - Back goes Home instead of returning to the blocked app: finishing this activity would
  *    reveal the blocked app in its own task. Home is always an allowed escape (the whole
  *    point of the full-session rule is focus, not device lockout — calls, shade, Home and
  *    system Settings remain reachable at OS level). If the user returns to the blocked app
- *    via Recents while the session runs, the accessibility service re-shows this screen.
+ *    via Recents while the session runs, the accessibility service re-shows the cover.
  *  - It lives in its own task (see android:taskAffinity in the manifest), is excluded from
- *    recents and is single-top, so repeated triggers never stack up.
+ *    recents and is single-top, so repeated triggers never stack up. No lifecycle callback
+ *    here (pause/stop) finishes it — only Back/Home and genuine session end do.
  */
 @AndroidEntryPoint
 class DeepFocusBlockActivity : ComponentActivity() {
@@ -46,15 +51,15 @@ class DeepFocusBlockActivity : ComponentActivity() {
 
     private var blockedLabel by mutableStateOf("")
     private var sessionLoaded by mutableStateOf(false)
-    private var sessionEndAt by mutableLongStateOf(0L)
-    private var sessionActive by mutableStateOf(false)
+    private var hasSeenSession by mutableStateOf(false)
+    private var knownSessionEndAt by mutableLongStateOf(0L)
     private var nowMillis by mutableLongStateOf(System.currentTimeMillis())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
 
-        // Back must never simply finish() into the blocked app underneath (Bug A).
+        // Back must never simply finish() into the blocked app underneath.
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -74,35 +79,44 @@ class DeepFocusBlockActivity : ComponentActivity() {
                     }
                 }
 
-                // Observe the stored session: any form of session end (expiry handled
-                // below, restart cleanup) finishes this screen.
+                // Observe the stored session, remembering the last known end time. A null
+                // emission only means "no session" when we never saw one, or its end has
+                // passed; otherwise it is treated as transient and the screen stays up.
                 LaunchedEffect(Unit) {
                     repository.observeSession().collect { session ->
-                        sessionActive = session != null
-                        sessionEndAt = session?.endAtEpochMillis ?: 0L
                         sessionLoaded = true
-                    }
-                }
-
-                LaunchedEffect(sessionLoaded, sessionActive) {
-                    if (sessionLoaded && !sessionActive) finish()
-                }
-
-                // Expiry: time passes without a DataStore change, so clear the session here.
-                LaunchedEffect(nowMillis, sessionActive) {
-                    if (sessionActive && sessionEndAt > 0L && nowMillis >= sessionEndAt) {
-                        runCatching {
-                            repository.clearSession()
-                            notifier.cancelSessionNotification()
+                        if (session != null) {
+                            hasSeenSession = true
+                            knownSessionEndAt = session.endAtEpochMillis
                         }
                     }
                 }
 
-                if (sessionActive) {
+                // Nothing was ever blocking (spurious launch): close instead of trapping
+                // the user on a cover screen with no session behind it.
+                LaunchedEffect(sessionLoaded, hasSeenSession) {
+                    if (sessionLoaded && !hasSeenSession) finish()
+                }
+
+                // Expiry: time passes without a DataStore change, so clear the session here,
+                // drop its notification, and close. This is the ONLY time-based finish.
+                LaunchedEffect(nowMillis, knownSessionEndAt) {
+                    val endAt = knownSessionEndAt
+                    if (endAt > 0L && nowMillis >= endAt && !isFinishing) {
+                        runCatching {
+                            repository.clearSession()
+                            notifier.cancelSessionNotification()
+                        }
+                        finish()
+                    }
+                }
+
+                val endAt = knownSessionEndAt
+                if (hasSeenSession && endAt > nowMillis) {
                     DeepFocusBlockContent(
                         blockedLabel = blockedLabel,
-                        remainingMillis = (sessionEndAt - nowMillis).coerceAtLeast(0L),
-                        sessionEndAtMillis = sessionEndAt,
+                        remainingMillis = endAt - nowMillis,
+                        sessionEndAtMillis = endAt,
                         onGoHome = { goHome() },
                     )
                 }
@@ -126,7 +140,7 @@ class DeepFocusBlockActivity : ComponentActivity() {
     /**
      * Leaves to the launcher Home screen and finishes this block surface. Home is the only
      * in-app exit: it never exposes the blocked app, and reopening that app while the
-     * session runs re-triggers the block via the accessibility service.
+     * session runs re-triggers the cover via the accessibility service.
      */
     private fun goHome() {
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {

@@ -23,6 +23,9 @@ import com.adnan.personallifetracker.feature.quran.domain.DailySurahPreferencesR
 import com.adnan.personallifetracker.feature.quran.domain.ObserveDailySurahUseCase
 import com.adnan.personallifetracker.feature.quran.domain.ObserveQuranOverviewUseCase
 import com.adnan.personallifetracker.feature.quran.domain.QuranRepository
+import com.adnan.personallifetracker.feature.salah.domain.SalahPrayer
+import com.adnan.personallifetracker.feature.salah.domain.SalahRepository
+import com.adnan.personallifetracker.feature.study.domain.StudyRepository
 import com.adnan.personallifetracker.feature.tasks.domain.model.Task
 import com.adnan.personallifetracker.feature.tasks.domain.model.TaskStatus
 import com.adnan.personallifetracker.feature.tasks.domain.repository.TaskRepository
@@ -72,6 +75,11 @@ data class TodayUiState(
     val quranTotalCount: Int = 3,
     /** Effective Daily 3 Surah toggle — hides the Tilawat row while the feature is OFF. */
     val quranEnabled: Boolean = false,
+    /** Today's recorded Salah completions, from the stored Salah records (never inferred). */
+    val salahCompletedCount: Int = 0,
+    val salahTotalCount: Int = SalahPrayer.entries.size,
+    /** Minutes of recorded study sessions dated today. */
+    val studyMinutesToday: Int = 0,
     /** Deep Focus (personal build): master switch, for the compact Home summary row. */
     val deepFocusEnabled: Boolean = false,
     /** End time of the currently ACTIVE Deep Focus session, or null when none is running. */
@@ -91,11 +99,18 @@ private data class DeepFocusTodaySummary(
     val blockedCount: Int,
 )
 
+/** Today's Salah completion count and recorded study minutes (both from stored records). */
+private data class SalahStudySummary(
+    val salahCompletedCount: Int,
+    val studyMinutesToday: Int,
+)
+
 private data class ExtraSummaries(
     val userName: String?,
     val pomodoro: PomodoroDailySummary,
     val dailySurah: com.adnan.personallifetracker.feature.quran.domain.DailySurahState,
     val deepFocus: DeepFocusTodaySummary,
+    val salahStudy: SalahStudySummary,
 )
 
 @HiltViewModel
@@ -108,6 +123,8 @@ class TodayViewModel @Inject constructor(
     dailySurahPreferences: DailySurahPreferencesRepository,
     deepFocusRepository: DeepFocusRepository,
     private val deepFocusPermissionSource: DeepFocusPermissionSource,
+    salahRepository: SalahRepository,
+    studyRepository: StudyRepository,
 ) : ViewModel() {
 
     private val observeDailySchedule = ObserveDailyScheduleUseCase(taskRepository, habitRepository)
@@ -142,13 +159,26 @@ class TodayViewModel @Inject constructor(
         )
     }
 
+    private val salahStudyFlow = combine(
+        salahRepository.observeDay(LocalDate.now()),
+        studyRepository.observeAllSessions(),
+    ) { salahToday, studySessions ->
+        SalahStudySummary(
+            salahCompletedCount = salahToday.completedCount,
+            studyMinutesToday = studySessions
+                .filter { it.date == todayStr }
+                .sumOf { it.durationMinutes },
+        )
+    }
+
     private val extraSummariesFlow = combine(
         profileRepository.observeProfile(),
         observePomodoroSummary(todayStr),
         observeDailySurah(historyDays = 0),
         deepFocusSummaryFlow,
-    ) { profile, pomodoro, dailySurah, deepFocus ->
-        ExtraSummaries(profile.name, pomodoro, dailySurah, deepFocus)
+        salahStudyFlow,
+    ) { profile, pomodoro, dailySurah, deepFocus, salahStudy ->
+        ExtraSummaries(profile.name, pomodoro, dailySurah, deepFocus, salahStudy)
     }
 
     val state: StateFlow<TodayUiState> = combine(
@@ -162,6 +192,7 @@ class TodayViewModel @Inject constructor(
         val pomodoroSummary = extra.pomodoro
         val dailySurah = extra.dailySurah
         val deepFocus = extra.deepFocus
+        val salahStudy = extra.salahStudy
         val sortedTasks = tasks.sortedWith(
             compareBy<Task, Long?>(nullsLast()) { it.startAt ?: it.deadlineAt }
                 .then(compareByDescending { it.priority })
@@ -193,6 +224,15 @@ class TodayViewModel @Inject constructor(
             quranCompletedCount = dailySurah.overview?.todayPlan?.completedCount ?: 0,
             quranTotalCount = dailySurah.overview?.todayPlan?.totalCount ?: 0,
             quranEnabled = dailySurah.isEnabled,
+            salahCompletedCount = salahStudy.salahCompletedCount,
+            salahTotalCount = SalahPrayer.entries.size,
+            studyMinutesToday = salahStudy.studyMinutesToday,
+            // Previously computed but never passed through: the Home Deep Focus row always
+            // showed the defaults ("Off") even while a session was running.
+            deepFocusEnabled = deepFocus.enabled,
+            deepFocusSessionEndAt = deepFocus.activeSessionEndAt,
+            deepFocusAccessibilityEnabled = deepFocus.accessibilityEnabled,
+            deepFocusBlockedCount = deepFocus.blockedCount,
             isLoading = false,
             error = error,
         )

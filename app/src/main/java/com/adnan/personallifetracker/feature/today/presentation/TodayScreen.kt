@@ -81,6 +81,8 @@ fun TodayRoute(
     onSeeAll: (String) -> Unit = {},
     onOpenPomodoro: () -> Unit = {},
     onOpenQuran: () -> Unit = {},
+    onOpenSalah: () -> Unit = {},
+    onOpenStudy: () -> Unit = {},
     /** Non-null only in the personal build (Deep Focus destination registered). */
     onOpenDeepFocus: (() -> Unit)? = null,
     onOpenSettings: () -> Unit = {},
@@ -128,6 +130,8 @@ fun TodayRoute(
             onSeeAll = onSeeAll,
             onOpenPomodoro = onOpenPomodoro,
             onOpenQuran = onOpenQuran,
+            onOpenSalah = onOpenSalah,
+            onOpenStudy = onOpenStudy,
             onOpenDeepFocus = onOpenDeepFocus,
             onOpenSettings = if (onBack == null) onOpenSettings else null,
             onStartTask = viewModel::startTask,
@@ -147,6 +151,8 @@ fun TodayScreen(
     onSeeAll: (String) -> Unit = {},
     onOpenPomodoro: () -> Unit = {},
     onOpenQuran: () -> Unit = {},
+    onOpenSalah: () -> Unit = {},
+    onOpenStudy: () -> Unit = {},
     onOpenDeepFocus: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onStartTask: (String) -> Unit = {},
@@ -300,7 +306,7 @@ fun TodayScreen(
         item {
             Spacer(Modifier.height(AppSpacing.xl))
             Text(
-                text = "Focus & Tilawat",
+                text = "Today Summary",
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(AppSpacing.xs))
@@ -338,6 +344,39 @@ fun TodayScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
+            // Salah + Study summaries use today's own stored records only (never inferred).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenSalah)
+                    .padding(vertical = AppSpacing.md),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Daily Salah", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "${state.salahCompletedCount} / ${state.salahTotalCount} today",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenStudy)
+                    .padding(vertical = AppSpacing.md),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Study", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "${state.studyMinutesToday} min today",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             // Deep Focus Home entry (Bug D, personal build only): one compact status row.
             // Detailed configuration stays on the existing Deep Focus screen — no duplicate
             // settings surface is created here.

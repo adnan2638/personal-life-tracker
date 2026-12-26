@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.adnan.personallifetracker.BuildConfig
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusConfig
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPolicy
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
@@ -37,11 +38,13 @@ class DataStoreDeepFocusRepository @Inject constructor(
                 // reconciled on read with the single precedence rule — Always Allowed wins —
                 // so the UI and new sessions never observe a conflicting config. The cleanup
                 // is persisted by the next mutually-exclusive write.
+                // Own package is stripped on every read: this app must NEVER be blockable,
+                // even if a legacy/corrupt stored value somehow contains it.
                 DeepFocusPolicy.reconcileLegacyOverrides(
                     DeepFocusConfig(
                         enabled = prefs[KEY_ENABLED] ?: false,
-                        blockedPackages = prefs[KEY_BLOCKED] ?: emptySet(),
-                        allowedPackages = prefs[KEY_ALLOWED] ?: emptySet(),
+                        blockedPackages = (prefs[KEY_BLOCKED] ?: emptySet()) - OWN_PACKAGE,
+                        allowedPackages = (prefs[KEY_ALLOWED] ?: emptySet()) - OWN_PACKAGE,
                     ),
                 )
             }
@@ -66,16 +69,56 @@ class DataStoreDeepFocusRepository @Inject constructor(
      * set that overlaps the other list, and even across process death mid-write.
      */
     override suspend fun setBlockedPackages(packages: Set<String>) {
+        val clean = packages - OWN_PACKAGE
         dataStore.edit { prefs ->
-            prefs[KEY_BLOCKED] = packages
-            prefs[KEY_ALLOWED] = (prefs[KEY_ALLOWED] ?: emptySet()) - packages
+            prefs[KEY_BLOCKED] = clean
+            prefs[KEY_ALLOWED] = (prefs[KEY_ALLOWED] ?: emptySet()) - clean
         }
     }
 
     override suspend fun setAllowedPackages(packages: Set<String>) {
+        val clean = packages - OWN_PACKAGE
         dataStore.edit { prefs ->
-            prefs[KEY_ALLOWED] = packages
-            prefs[KEY_BLOCKED] = (prefs[KEY_BLOCKED] ?: emptySet()) - packages
+            prefs[KEY_ALLOWED] = clean
+            prefs[KEY_BLOCKED] = (prefs[KEY_BLOCKED] ?: emptySet()) - clean
+        }
+    }
+
+    /**
+     * Atomic toggles: the read-modify-write runs inside one DataStore transaction, and
+     * DataStore serializes edits, so concurrent toggles always operate on the latest stored
+     * value. (The previous picker flow read the config and wrote it back in two separate
+     * calls, so a rapid second tap could be silently overwritten by the first write.)
+     */
+    override suspend fun toggleBlockedPackage(packageName: String) {
+        if (packageName == OWN_PACKAGE) return
+        dataStore.edit { prefs ->
+            val blocked = prefs[KEY_BLOCKED] ?: emptySet()
+            val nextBlocked = if (packageName in blocked) {
+                blocked - packageName
+            } else {
+                blocked + packageName
+            }
+            prefs[KEY_BLOCKED] = nextBlocked - OWN_PACKAGE
+            if (packageName in nextBlocked) {
+                prefs[KEY_ALLOWED] = (prefs[KEY_ALLOWED] ?: emptySet()) - packageName
+            }
+        }
+    }
+
+    override suspend fun toggleAllowedPackage(packageName: String) {
+        if (packageName == OWN_PACKAGE) return
+        dataStore.edit { prefs ->
+            val allowed = prefs[KEY_ALLOWED] ?: emptySet()
+            val nextAllowed = if (packageName in allowed) {
+                allowed - packageName
+            } else {
+                allowed + packageName
+            }
+            prefs[KEY_ALLOWED] = nextAllowed - OWN_PACKAGE
+            if (packageName in nextAllowed) {
+                prefs[KEY_BLOCKED] = (prefs[KEY_BLOCKED] ?: emptySet()) - packageName
+            }
         }
     }
 
@@ -84,8 +127,9 @@ class DataStoreDeepFocusRepository @Inject constructor(
             prefs[KEY_SESSION_ACTIVE] = true
             prefs[KEY_SESSION_START] = session.startedAtEpochMillis
             prefs[KEY_SESSION_END] = session.endAtEpochMillis
-            prefs[KEY_SESSION_BLOCKED] = session.blockedPackages
-            prefs[KEY_SESSION_ALLOWED] = session.allowedPackages
+            // Defensive snapshot hygiene: own package can never be part of a blocked session.
+            prefs[KEY_SESSION_BLOCKED] = session.blockedPackages - OWN_PACKAGE
+            prefs[KEY_SESSION_ALLOWED] = session.allowedPackages - OWN_PACKAGE
         }
     }
 
@@ -121,6 +165,9 @@ class DataStoreDeepFocusRepository @Inject constructor(
         }
 
     companion object {
+        /** This app's own package — excluded from every stored list, unconditionally. */
+        val OWN_PACKAGE: String = BuildConfig.APPLICATION_ID
+
         val KEY_ENABLED = booleanPreferencesKey("deep_focus_enabled")
         val KEY_BLOCKED = stringSetPreferencesKey("deep_focus_blocked_packages")
         val KEY_ALLOWED = stringSetPreferencesKey("deep_focus_allowed_packages")

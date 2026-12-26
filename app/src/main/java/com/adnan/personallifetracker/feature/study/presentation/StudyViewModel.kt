@@ -3,7 +3,9 @@ package com.adnan.personallifetracker.feature.study.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.adnan.personallifetracker.BuildConfig
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusAccessibilityStatus
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusDuration
+import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusPermissionSource
 import com.adnan.personallifetracker.feature.deepfocus.domain.DeepFocusRepository
 import com.adnan.personallifetracker.feature.deepfocus.domain.PersonalBuildFeatures
 import com.adnan.personallifetracker.feature.deepfocus.domain.StartDeepFocusSessionUseCase
@@ -40,26 +42,39 @@ data class StudyUiState(
 class StudyViewModel @Inject constructor(
     private val repository: StudyRepository,
     private val deepFocusRepository: DeepFocusRepository,
+    private val deepFocusPermissionSource: DeepFocusPermissionSource,
 ) : ViewModel() {
 
     private val _error = MutableStateFlow<String?>(null)
+
+    // _error must be a combine INPUT: reading it inside the transform without including it
+    // meant a failure with no other flow change never reached the UI state at all.
+    private val deepFocusConfigAndError = combine(
+        deepFocusRepository.observeConfig(),
+        _error,
+    ) { config, error -> config to error }
 
     val state: StateFlow<StudyUiState> = combine(
         repository.observeTimerState(),
         repository.observeSubjects(),
         repository.observeAllSessions(),
         repository.observeDailyTargetMinutes(),
-        deepFocusRepository.observeConfig(),
-    ) { timer, subjects, sessions, targetMinutes, deepFocusConfig ->
+        deepFocusConfigAndError,
+    ) { timer, subjects, sessions, targetMinutes, (deepFocusConfig, error) ->
         StudyUiState(
             timer = timer,
             subjects = subjects,
             sessions = sessions,
             summary = StudyEngine.computeSummary(sessions, targetMinutes, LocalDate.now()),
             deepFocusAvailable = PersonalBuildFeatures.deepFocusVisible(BuildConfig.PERSONAL_BUILD),
-            canStartDeepFocus = deepFocusConfig.enabled && deepFocusConfig.blockedPackages.isNotEmpty(),
+            // Linking is only offered when blocking can actually be enforced: master switch
+            // on, at least one blocked app, AND the accessibility service really enabled.
+            canStartDeepFocus = deepFocusConfig.enabled &&
+                deepFocusConfig.blockedPackages.isNotEmpty() &&
+                deepFocusPermissionSource.accessibilityStatus() ==
+                DeepFocusAccessibilityStatus.ENABLED,
             isLoading = false,
-            error = _error.value,
+            error = error,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -72,7 +87,19 @@ class StudyViewModel @Inject constructor(
             runCatching {
                 val now = System.currentTimeMillis()
                 var linked = false
-                if (linkDeepFocus && state.value.deepFocusAvailable && state.value.canStartDeepFocus) {
+                if (linkDeepFocus && state.value.deepFocusAvailable) {
+                    // Re-check the real accessibility state at start time (never arm a
+                    // session the platform cannot enforce) rather than trusting the
+                    // possibly stale UI snapshot.
+                    require(
+                        deepFocusPermissionSource.accessibilityStatus() ==
+                            DeepFocusAccessibilityStatus.ENABLED,
+                    ) {
+                        "Enable the Deep Focus accessibility service first — without it, no app can be blocked."
+                    }
+                    require(state.value.canStartDeepFocus) {
+                        "Deep Focus needs the master switch on and at least one blocked app."
+                    }
                     StartDeepFocusSessionUseCase(deepFocusRepository)(DeepFocusDuration.MINUTES_30)
                     linked = true
                 }

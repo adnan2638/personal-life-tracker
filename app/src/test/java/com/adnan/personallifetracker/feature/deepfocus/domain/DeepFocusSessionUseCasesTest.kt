@@ -166,6 +166,40 @@ private class FakeDeepFocusRepository(
         configFlow.value = configFlow.value.copy(allowedPackages = packages)
     }
 
+    override suspend fun toggleBlockedPackage(packageName: String) {
+        val current = configFlow.value
+        val nextBlocked = if (packageName in current.blockedPackages) {
+            current.blockedPackages - packageName
+        } else {
+            current.blockedPackages + packageName
+        }
+        configFlow.value = current.copy(
+            blockedPackages = nextBlocked,
+            allowedPackages = if (packageName in nextBlocked) {
+                current.allowedPackages - packageName
+            } else {
+                current.allowedPackages
+            },
+        )
+    }
+
+    override suspend fun toggleAllowedPackage(packageName: String) {
+        val current = configFlow.value
+        val nextAllowed = if (packageName in current.allowedPackages) {
+            current.allowedPackages - packageName
+        } else {
+            current.allowedPackages + packageName
+        }
+        configFlow.value = current.copy(
+            allowedPackages = nextAllowed,
+            blockedPackages = if (packageName in nextAllowed) {
+                current.blockedPackages - packageName
+            } else {
+                current.blockedPackages
+            },
+        )
+    }
+
     override suspend fun saveSession(session: DeepFocusSession) {
         sessionFlow.value = session
     }

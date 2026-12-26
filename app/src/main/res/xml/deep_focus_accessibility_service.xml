@@ -3,14 +3,17 @@
   Deep Focus accessibility service configuration (personal build only).
 
   Deliberately minimal: only window-state changes are observed so the foreground package name
-  is known while a session is running. canRetrieveWindowContent is explicitly false — the
+  is known while a session is running. flagIncludeNotImportantWindows is included so
+  multi-window/picture-in-picture transitions (which surface as not-important windows on some
+  OEM builds) still report their owning package; the service filters events by package and
+  never reads window content. canRetrieveWindowContent is explicitly false — the
   service never receives view hierarchies, text input, passwords, or notification content —
   and no accessibility flags that would widen data access are requested.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault"
+    android:accessibilityFlags="flagDefault|flagIncludeNotImportantWindows"
     android:canRetrieveWindowContent="false"
     android:description="@string/deep_focus_accessibility_description"
     android:notificationTimeout="50" />

@@ -185,3 +185,48 @@ the manifest, and existence of every manifest/theme reference (`@mipmap/ic_launc
 `gradlew` git mode `100755`; (5) grep audit that no other production archive call sites exist and
 that no pre-existing behavior (reminder flows, deep links, dialogs) was altered. The pre-existing
 GAP-001 and GAP-025 test defects were intentionally left untouched per the established scope rule.
+
+## 9. Full Repair Pass (2026-12-26) — navigation restoration & Deep Focus enforcement
+
+- **Unreachable implemented features restored.** Salah (`track/salah`), Prayer Times
+  (`track/prayer-times`), Tafsir (`track/tafsir`), Study (`track/study`), Routines & Workouts
+  (`track/routines`) and Performance (`track/performance`) were fully implemented (Room tables in
+  schema v7, repositories, ViewModels, screens) but had **no `composable(...)` registration** in
+  `PersonalLifeTrackerNavHost`, and the Track hub passed no callbacks for them (defaults were
+  no-ops), so tapping those rows did nothing. Permission Setup (`settings/permissions`) had the
+  same defect from Settings. All seven destinations are now registered and their entry points
+  wired; Today also gained Salah/Study summary rows (real stored records only).
+- **Today Deep Focus status bug.** `TodayViewModel` computed the Deep Focus summary but never
+  copied `enabled/sessionEndAt/accessibilityEnabled/blockedCount` into `TodayUiState`, so the
+  Home row permanently showed defaults. Fixed passthrough.
+- **Deep Focus enforcement (on-device leaks).** Root causes addressed in
+  `DeepFocusAccessibilityService`: (1) only `TYPE_WINDOW_STATE_CHANGED` was handled — Recents
+  resumes and multi-window transitions missed; `TYPE_WINDOWS_CHANGED` is now also handled, while
+  IME and `android` transition windows are ignored so they can never become the tracked
+  foreground; (2) blocking depended solely on an async background activity start (delayed, and
+  refused outright by some OEM builds) — a synchronous `TYPE_ACCESSIBILITY_OVERLAY` cover
+  (`DeepFocusOverlayController`) now hides the blocked app immediately, with the block activity
+  as primary surface and ticker retries if its launch is refused; (3) no re-check existed after
+  the block surface vanished — a 1 s ticker re-evaluates the foreground package against cached
+  config/session (also expiring sessions during the service lifetime); (4) per-event async
+  DataStore reads could complete out of order — decisions now use collector-fed caches.
+  `DeepFocusBlockActivity` no longer finishes on a transient null session emission (that
+  exposed the blocked app); it finishes only at the known session end or when no session was
+  ever seen. Back still goes Home; no early-end or settings exit exists on the block surface.
+- **Deep Focus data integrity.** Picker toggles are now single-transaction DataStore edits
+  (`toggleBlockedPackage`/`toggleAllowedPackage`) instead of read-then-write, so rapid taps
+  cannot lose updates; the blocked/allowed mutual exclusion is enforced in the same transaction.
+  This app's own package is stripped on every repository read/write/session snapshot. Stored
+  selections for uninstalled apps are pruned on picker/ViewModel load (`DeepFocusAppCatalog.isInstalled`).
+  Master-switch semantics are unchanged (switch gates new sessions; a running session always
+  runs to its scheduled end — covered by existing policy tests).
+- **Study Deep Focus link.** `StudyViewModel` read `_error` inside `combine` without including
+  it as an input (failures never reached the UI) and could arm a linked session without the
+  accessibility service; both fixed (error is now a combine input; linking re-checks the real
+  service state at start time).
+- **Known remaining gaps (unchanged by this pass):** local JSON backup/restore still covers only
+  the original six tables (categories, tasks, habits, completions, goals, reminders); Pomodoro,
+  Quran, Salah, Tafsir, Study and Routine records are not exported (restore never deletes those
+  tables, so no on-device data is lost — GAP-024 remains open). Exam Countdown, Syllabus and
+  Money Tracker do not exist in this codebase and were not invented. GAP-001/GAP-025 test defects
+  predate this pass; CI baseline at `227dfcd` reported 219/219 unit tests passing.
