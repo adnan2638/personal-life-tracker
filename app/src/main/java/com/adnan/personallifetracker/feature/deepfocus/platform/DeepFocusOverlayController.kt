@@ -143,7 +143,7 @@ class DeepFocusOverlayController(
             text = "Go to Home"
             setTextColor(onAccent)
             textSize = 16f
-            setBackgroundDrawable(buttonBackground)
+            background = buttonBackground
             setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
