@@ -205,6 +205,24 @@ jobs:
             echo '```'
             grep -E '^(gating_stable|gating_personal)=' ci-exits.txt 2>/dev/null || echo "(no gating exits recorded)"
             echo '```'
+            echo
+            echo "## Build errors — stable (compiler/gradle excerpts)"
+            echo
+            echo '```'
+            grep -E "^e: |: error:|Execution failed|FAILURE:|What went wrong|> Task .*FAILED|> Compilation error" build-stable.log 2>/dev/null | head -80 || echo "(no error lines found in build-stable.log)"
+            echo '```'
+            echo
+            echo "## Build errors — personal (compiler/gradle excerpts)"
+            echo
+            echo '```'
+            grep -E "^e: |: error:|Execution failed|FAILURE:|What went wrong|> Task .*FAILED|> Compilation error" build-personal.log 2>/dev/null | head -80 || echo "(no error lines found in build-personal.log)"
+            echo '```'
+            echo
+            echo "## Build log tail — stable (last 60 lines)"
+            echo
+            echo '```'
+            tail -n 60 build-stable.log 2>/dev/null || echo "(build-stable.log missing)"
+            echo '```'
           } > docs/CI_VERIFICATION_REPORT.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
