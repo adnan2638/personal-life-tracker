@@ -1,8 +1,8 @@
 # Android verification report
 
-- Commit: `57ba9ec622fd6e9ca510844c87ceccf14836e018`
-- Run: https://github.com/adnan2638/personal-life-tracker/actions/runs/51907878929
-- Date: 2026-12-26T06:17:52Z
+- Commit: `c6d0bbd536a0c51ddb173ce57190105c74df2495`
+- Run: https://github.com/adnan2638/personal-life-tracker/actions/runs/51908201682
+- Date: 2026-12-26T06:22:12Z
 
 ## Exit codes
 
@@ -35,28 +35,39 @@ gating_personal=0
 ## Build errors — stable (compiler/gradle excerpts)
 
 ```
-> Task :app:processDebugResources FAILED
+> Task :app:compileDebugKotlin FAILED
+e: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/feature/deepfocus/platform/DeepFocusOverlayController.kt:146:13 'val' cannot be reassigned.
+e: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/feature/deepfocus/platform/DeepFocusOverlayController.kt:146:26 Assignment type mismatch: actual type is 'android.graphics.drawable.GradientDrawable', but 'kotlin.Int' was expected.
 FAILURE: Build failed with an exception.
 * What went wrong:
-Execution failed for task ':app:processDebugResources'.
-     ERROR: /home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/res/xml/deep_focus_accessibility_service.xml:19: AAPT: error: 'flagDefault|flagIncludeNotImportantWindows' is incompatible with attribute accessibilityFlags (attr) flags [flagDefault=1, flagEnableAccessibilityVolume=128, flagIncludeNotImportantViews=2, flagInputMethodEditor=32768, flagReportViewIds=16, flagRequestAccessibilityButton=256, flagRequestEnhancedWebAccessibility=8, flagRequestFilterKeyEvents=32, flagRequestFingerprintGestures=512, flagRequestMultiFingerGestures=4096, flagRequestShortcutWarningDialogSpokenFeedback=1024, flagRequestTouchExplorationMode=4, flagRetrieveInteractiveWindows=64, flagSendMotionEvents=16384, flagServiceHandlesDoubleTap=2048].
-org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:processDebugResources'.
-ERROR: /home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/res/xml/deep_focus_accessibility_service.xml:19: AAPT: error: 'flagDefault|flagIncludeNotImportantWindows' is incompatible with attribute accessibilityFlags (attr) flags [flagDefault=1, flagEnableAccessibilityVolume=128, flagIncludeNotImportantViews=2, flagInputMethodEditor=32768, flagReportViewIds=16, flagRequestAccessibilityButton=256, flagRequestEnhancedWebAccessibility=8, flagRequestFilterKeyEvents=32, flagRequestFingerprintGestures=512, flagRequestMultiFingerGestures=4096, flagRequestShortcutWarningDialogSpokenFeedback=1024, flagRequestTouchExplorationMode=4, flagRetrieveInteractiveWindows=64, flagSendMotionEvents=16384, flagServiceHandlesDoubleTap=2048].
+Execution failed for task ':app:compileDebugKotlin'.
+   > Compilation error. See log for more details
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileDebugKotlin'.
 ```
 
 ## Build errors — personal (compiler/gradle excerpts)
 
 ```
-> Task :app:processDebugResources FAILED
+> Task :app:compileDebugKotlin FAILED
+e: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/feature/deepfocus/platform/DeepFocusOverlayController.kt:146:13 'val' cannot be reassigned.
+e: file:///home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/java/com/adnan/personallifetracker/feature/deepfocus/platform/DeepFocusOverlayController.kt:146:26 Assignment type mismatch: actual type is 'android.graphics.drawable.GradientDrawable', but 'kotlin.Int' was expected.
 FAILURE: Build failed with an exception.
 * What went wrong:
-Execution failed for task ':app:processDebugResources'.
-     ERROR: /home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/res/xml/deep_focus_accessibility_service.xml:19: AAPT: error: 'flagDefault|flagIncludeNotImportantWindows' is incompatible with attribute accessibilityFlags (attr) flags [flagDefault=1, flagEnableAccessibilityVolume=128, flagIncludeNotImportantViews=2, flagInputMethodEditor=32768, flagReportViewIds=16, flagRequestAccessibilityButton=256, flagRequestEnhancedWebAccessibility=8, flagRequestFilterKeyEvents=32, flagRequestFingerprintGestures=512, flagRequestMultiFingerGestures=4096, flagRequestShortcutWarningDialogSpokenFeedback=1024, flagRequestTouchExplorationMode=4, flagRetrieveInteractiveWindows=64, flagSendMotionEvents=16384, flagServiceHandlesDoubleTap=2048].
+Execution failed for task ':app:compileDebugKotlin'.
+   > Compilation error. See log for more details
 ```
 
 ## Build log tail — stable (last 60 lines)
 
 ```
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:200)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:195)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:157)
 	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
 	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
 	at org.gradle.internal.operations.DefaultBuildOperationExecutor.call(DefaultBuildOperationExecutor.java:73)
@@ -72,18 +83,10 @@ Execution failed for task ':app:processDebugResources'.
 	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:380)
 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
-Caused by: com.android.builder.internal.aapt.v2.Aapt2Exception: Android resource linking failed
-ERROR: /home/runner/work/personal-life-tracker/personal-life-tracker/app/src/main/res/xml/deep_focus_accessibility_service.xml:19: AAPT: error: 'flagDefault|flagIncludeNotImportantWindows' is incompatible with attribute accessibilityFlags (attr) flags [flagDefault=1, flagEnableAccessibilityVolume=128, flagIncludeNotImportantViews=2, flagInputMethodEditor=32768, flagReportViewIds=16, flagRequestAccessibilityButton=256, flagRequestEnhancedWebAccessibility=8, flagRequestFilterKeyEvents=32, flagRequestFingerprintGestures=512, flagRequestMultiFingerGestures=4096, flagRequestShortcutWarningDialogSpokenFeedback=1024, flagRequestTouchExplorationMode=4, flagRetrieveInteractiveWindows=64, flagSendMotionEvents=16384, flagServiceHandlesDoubleTap=2048].
-    
-	at com.android.builder.internal.aapt.v2.Aapt2Exception$Companion.create(Aapt2Exception.kt:45)
-	at com.android.builder.internal.aapt.v2.Aapt2Exception$Companion.create$default(Aapt2Exception.kt:33)
-	at com.android.build.gradle.internal.res.Aapt2ErrorUtils.rewriteException(Aapt2ErrorUtils.kt:262)
-	at com.android.build.gradle.internal.res.Aapt2ErrorUtils.rewriteLinkException(Aapt2ErrorUtils.kt:133)
-	at com.android.build.gradle.internal.res.Aapt2ProcessResourcesRunnableKt.processResources(Aapt2ProcessResourcesRunnable.kt:76)
-	at com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$Companion.invokeAaptForSplit(LinkApplicationAndroidResourcesTask.kt:942)
-	at com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$Companion.access$invokeAaptForSplit(LinkApplicationAndroidResourcesTask.kt:796)
-	at com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction.run(LinkApplicationAndroidResourcesTask.kt:432)
-	at com.android.build.gradle.internal.profile.ProfileAwareWorkAction.execute(ProfileAwareWorkAction.kt:74)
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
+	at org.jetbrains.kotlin.gradle.tasks.TasksUtilsKt.throwExceptionIfCompilationFailed(tasksUtils.kt:21)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.run(GradleKotlinCompilerWork.kt:119)
+	at org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction.execute(GradleCompilerRunnerWithWorkers.kt:76)
 	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
 	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
 	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
@@ -114,7 +117,7 @@ ERROR: /home/runner/work/personal-life-tracker/personal-life-tracker/app/src/mai
 	... 2 more
 
 
-BUILD FAILED in 1m 13s
-21 actionable tasks: 21 executed
+BUILD FAILED in 2m 57s
+31 actionable tasks: 31 executed
 --- stable apk outputs ---
 ```
